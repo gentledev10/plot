@@ -1,6 +1,15 @@
 import type { Language } from './language';
 
 export const korean: Record<string, string> = {
+  'View all': '전체 보기',
+  'View all changed files': '전체 변경 파일 보기',
+  'Reading scope': '읽기 범위',
+  'Other changed files ({count})': '기타 변경 파일 · {count}개',
+  'Changed files not assigned to a reading unit.': '읽기 단위로 묶이지 않은 변경 파일입니다.',
+  'Changed files not assigned to a reading unit. This does not indicate whether they were inspected.':
+    '읽기 단위로 묶이지 않은 변경 파일입니다. 여기에 표시된다는 것이 검토 여부를 뜻하지는 않습니다.',
+  'Questions and execution are not available for this scope. Choose View all or a reading unit to continue.':
+    '이 범위에서는 질문과 실행을 지원하지 않습니다. 계속하려면 전체 보기나 읽기 단위를 선택하세요.',
   'Related ranges': '관련 코드 범위',
   'Previous related range': '이전 관련 범위',
   'Next related range': '다음 관련 범위',

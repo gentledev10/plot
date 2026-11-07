@@ -550,9 +550,24 @@
       }
     ]
   },
+  "src/renderer/src/features/review/ReviewScope.test.tsx": {
+    "reason": "Exact Korean reading-scope localization assertions.",
+    "lines": [
+      { "line": 14, "sha256": "e3feaf4ee034c7a5b57f7740d3cb6cb463ae848870a6b0b1abfb5ad1978452dd" },
+      { "line": 15, "sha256": "3bbda89cc21b00e497a1096b61f55225f31721c81a78511dbe23f6f9575bf908" },
+      { "line": 16, "sha256": "e63753c6e0da42dadd14e64c754e05606eaa46d297acf39beb8a8dcd5d23db59" }
+    ]
+  },
   "src/shared/translations.ts": {
     "reason": "Korean application translation catalog.",
     "lines": [
+      { "line": 4, "sha256": "ee73abfe59e60d0d3ba1be715b1e87da2bcaab3a3231107cebac3419d0cd93b0" },
+      { "line": 5, "sha256": "8fabfac1d68e27c81d848608e97e277344170ec66f0e661b9628059d31f3a30a" },
+      { "line": 6, "sha256": "99fbb7a440ca8f86fe9fdf6926451a2f008508a6a03a9094b537cf736ee5d184" },
+      { "line": 7, "sha256": "14efc80d3b344df55556dea61c10fa876b1e407673b880588b3524eb9f81281f" },
+      { "line": 8, "sha256": "660660bf1808eee391c22a87fe2213f10ba7b329d5b4bfff6ff84b6a1e7d2948" },
+      { "line": 10, "sha256": "36c2f8ef897f5bcc6e514ad3041e463d33041847b5f77c34681efc81e52b0b56" },
+      { "line": 12, "sha256": "e70d8049529cd3ad26a9363d5df893bf5f3278a2aa0ee0ef6922e3145155e9fa" },
       { "line": 4, "sha256": "510a02688395e1a91f996f7e99acd9a7bb7670768e8f8ab2e9fba558a326b85c" },
       { "line": 5, "sha256": "8ccd128f862bd0c1bb0f8eeec918407e5efc21e699d6d7441cfd4be1399f0d30" },
       { "line": 6, "sha256": "24330d25d58161e33e13b2afa4fdd3739bd75e5f0538aab0e593cf01fc0e1bff" },

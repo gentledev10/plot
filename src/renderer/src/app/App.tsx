@@ -388,6 +388,7 @@ export function App() {
           <PullRequestWorkspace
             key={targetKey(open)}
             target={open.ref}
+            reviewVisible={reviewShown}
             selectedPath={selectedPath}
             reveal={reveal}
             onSelectPath={setSelectedPath}

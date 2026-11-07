@@ -12,7 +12,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'plot-readability-')));
 const profile = join(scratch, 'profile');
 const repository = join(scratch, 'notification-service');
-const output = join(root, 'dist', 'review-readability');
+const output = join(root, 'dist', 'reading-scope-v4');
 for (const dir of [profile, repository, output]) mkdirSync(dir, { recursive: true });
 const git = (...args) =>
   execFileSync('git', ['-C', repository, ...args], {
@@ -149,6 +149,15 @@ const review = {
     },
   ],
 };
+// A bounded long-list fixture: saved, source-validated units, never a live AI request.
+for (let index = 2; index <= 12; index++) {
+  review.units.push({
+    ...review.units[0],
+    id: `retry-${index}`,
+    title: `Retry reading purpose ${index}`,
+    summary: 'Read the implementation and its boundary tests together.',
+  });
+}
 const reviewPath = join(
   profile,
   `reviews/github.com/plot-demo/notification-service/42-${head}-en.json`,
@@ -265,23 +274,56 @@ try {
     .first()
     .click();
   const panel = page.getByRole('complementary', { name: 'AI overview' });
-  const scope = panel.getByRole('combobox', { name: 'Scope', exact: true });
+  const scope = panel.getByRole('navigation', { name: 'Reading scope', exact: true });
+  const viewAll = scope.getByRole('button', { name: 'View all', exact: true });
+  const retryScope = scope.getByRole('button', {
+    name: '1. Retry temporary failures',
+    exact: true,
+  });
   await scope.waitFor();
-  await page.waitForFunction(() => document.querySelector('select') !== null);
-  await scope.selectOption('all');
+  assert.equal(await viewAll.getAttribute('aria-pressed'), 'true');
+  const selectedBackground = await viewAll.evaluate((row) => getComputedStyle(row).backgroundColor);
+  await viewAll.hover();
+  assert.equal(
+    await viewAll.evaluate((row) => getComputedStyle(row).backgroundColor),
+    selectedBackground,
+    'Hover must retain the selected scope background',
+  );
+  await page.mouse.move(500, 40);
+  assert.equal(await page.getByRole('combobox', { name: /^(Scope|Read by change)$/ }).count(), 0);
+  assert.equal(await scope.getByRole('button').count(), 14);
+  await viewAll.focus();
+  await page.keyboard.press('Tab');
+  assert.equal(await retryScope.evaluate((row) => document.activeElement === row), true);
+  assert.equal(await retryScope.evaluate((row) => getComputedStyle(row).outlineStyle), 'solid');
+  await page.keyboard.press('Enter');
+  assert.equal(await retryScope.getAttribute('aria-pressed'), 'true');
+  await viewAll.click();
+  const listLayout = await scope.evaluate((element) => ({
+    width: element.clientWidth,
+    height: element.clientHeight,
+    scrollHeight: element.scrollHeight,
+    panelWidth: element.closest('aside').clientWidth,
+    rowHeights: [...element.querySelectorAll('button')].map(
+      (row) => row.getBoundingClientRect().height,
+    ),
+    hasHorizontalOverflow: element.scrollWidth > element.clientWidth,
+  }));
+  assert.ok(listLayout.height <= 302 && listLayout.scrollHeight > listLayout.height);
+  assert.ok(listLayout.panelWidth <= 440 && listLayout.panelWidth >= 400);
+  assert.ok(listLayout.rowHeights.every((height) => height >= 58));
+  assert.equal(listLayout.hasHorizontalOverflow, false);
+  writeFileSync(join(output, 'list-layout.json'), JSON.stringify(listLayout, null, 2));
   await panel.getByRole('heading', { name: 'At a glance', exact: true }).waitFor();
-  assert.equal(await scope.inputValue(), 'all');
+  assert.equal(await viewAll.getAttribute('aria-pressed'), 'true');
   await panel.locator('[data-step-id="summary"] ul li').first().waitFor();
   await page.waitForFunction(() =>
     document.querySelector('.editor.modified .view-lines')?.textContent?.includes('idempotencyKey'),
   );
   await page.screenshot({ path: join(output, 'overview.png'), scale: 'css' });
-  await scope.selectOption('unit:retry');
+  await retryScope.click();
   await panel.getByRole('heading', { name: 'Retry temporary failures', exact: true }).waitFor();
-  assert.equal(
-    await page.getByRole('combobox', { name: 'Read by change', exact: false }).inputValue(),
-    'unit:retry',
-  );
+  assert.equal(await retryScope.getAttribute('aria-pressed'), 'true');
   // Native copy reads the real Monaco selection, not a fixture renderer or a DOM attribute.
   async function expectSelected(text, side) {
     await page.locator(`.editor.${side} .monaco-editor.focused`).waitFor();
@@ -334,8 +376,60 @@ try {
       .count(),
     0,
   );
+  // Clearing a scope preserves the actual source file and native inclusive selection.
+  await viewAll.click();
+  await page.locator('.editor.original .native-edit-context').focus();
+  await expectSelected(slice(before['src/notifications/old-name.ts'], 1, 2), 'original');
+  await page.screenshot({
+    path: join(output, 'scope-cleared-preserves-position.png'),
+    scale: 'css',
+  });
+  const remainingScope = scope.getByRole('button', { name: /^Other changed files \(/ });
+  await remainingScope.click();
+  assert.equal(await remainingScope.getAttribute('aria-pressed'), 'true');
+  assert.equal(await scope.getByRole('button', { pressed: true }).count(), 1);
+  const remainingContent = panel.getByRole('region', { name: /^Other changed files \(/ });
+  assert.deepEqual(await remainingContent.locator('li button').allTextContents(), [navigationPath]);
+  assert.equal(await panel.getByRole('textbox', { name: 'Your question', exact: true }).count(), 0);
+  assert.equal(
+    await page.getByRole('button', { name: 'Ask about selected code', exact: true }).count(),
+    0,
+  );
+  await page.waitForFunction(() =>
+    document.querySelector('.editor.modified .view-lines')?.textContent?.includes('inserted'),
+  );
+  await page.screenshot({ path: join(output, 'remaining.png'), scale: 'css' });
+  await page.keyboard.press('Meta+2');
+  await page.getByRole('button', { name: 'View all changed files', exact: true }).click();
+  assert.equal(
+    await page.getByRole('button', { name: 'View all changed files', exact: true }).count(),
+    0,
+  );
+  await page.keyboard.press('Meta+2');
+  assert.equal(await viewAll.getAttribute('aria-pressed'), 'true');
+  await panel.getByRole('button', { name: /^Maximize/ }).click();
+  await retryScope.click();
+  assert.equal(await retryScope.getAttribute('aria-pressed'), 'true');
+  await viewAll.click();
+  await page.screenshot({ path: join(output, 'maximized.png'), scale: 'css' });
+  await panel.getByRole('button', { name: /^Restore/ }).click();
+  await app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0].setBounds({ width: 1150, height: 900 }),
+  );
+  await retryScope.click();
+  const narrow = await scope.evaluate((element) => ({
+    width: element.clientWidth,
+    scrollWidth: element.scrollWidth,
+    height: element.clientHeight,
+  }));
+  assert.equal(narrow.scrollWidth, narrow.width);
+  assert.ok(narrow.height <= 302);
+  await page.screenshot({ path: join(output, 'narrow.png'), scale: 'css' });
+  await app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0].setBounds({ width: 1600, height: 1120 }),
+  );
   // This file deliberately has no related ranges: F7 must use the full diff.
-  await scope.selectOption('all');
+  await viewAll.click();
   await panel.getByRole('button', { name: `${navigationPath}:80–81`, exact: true }).click();
   await expectSelected(slice(before[navigationPath], 80, 81), 'original');
   const originalNavigation = [];
@@ -346,7 +440,7 @@ try {
     [50, 51, 'Shift+F7', '// inserted 1'],
   ]) {
     // Reset the real modified caret so neither direction can use a stale destination.
-    await page.locator('.editor.modified .view-lines').click();
+    await page.locator('.editor.modified .native-edit-context').focus();
     await page.keyboard.press('Meta+ArrowUp');
     await expectSelected('// baseline 1\n', 'modified');
     await panel
@@ -371,14 +465,14 @@ try {
     join(output, 'original-navigation-evidence.json'),
     JSON.stringify(originalNavigation, null, 2),
   );
-  await scope.selectOption('unit:retry');
+  await retryScope.click();
   const question = panel.getByRole('textbox', { name: 'Your question', exact: true });
   assert.equal(await question.evaluate((field) => field.closest('details') === null), true);
   await question.fill('What happens if the provider keeps returning 503?');
   await question.scrollIntoViewIfNeeded();
   await page.screenshot({ path: join(output, 'question.png'), scale: 'css' });
   const visual = panel.locator('[data-step-id="architecture"]');
-  await scope.selectOption('all');
+  await viewAll.click();
   await visual.getByRole('button', { name: 'Enlarge diagrams', exact: true }).click();
   await page.getByRole('button', { name: 'Side by side', exact: true }).click();
   const map = page.getByRole('img', {
@@ -392,7 +486,7 @@ try {
   await panel.locator('[data-step-id="readingOrder"] h3 button').click();
   await scope.evaluate((field) => field.scrollIntoView({ block: 'start' }));
   await page.screenshot({ path: join(output, 'reading.png'), scale: 'css' });
-  await scope.selectOption('unit:retry');
+  await retryScope.click();
   const diffResponse = await page.evaluate(async () =>
     window.plot.getPullRequestDiff({
       host: 'github.com',
@@ -425,7 +519,7 @@ try {
     await panel.getByRole('button', { name: /src\/notifications\/deliver.ts:/ }).count(),
     0,
   );
-  await panel.getByRole('button', { name: 'Whole PR', exact: true }).click();
+  await panel.getByRole('button', { name: 'View all', exact: true }).click();
   assert.deepEqual(errors, []);
   console.log(
     JSON.stringify(
@@ -442,17 +536,45 @@ try {
           'baseline link restores side-by-side view',
           'stale revision hides evidence and actions with persistent scope exit',
           'structured summary',
-          'persistent two-way scope',
+          'initial whole view and one visible reading-scope list without duplicate dropdowns',
+          'bounded twelve-unit list at 440px panel width with full-size rows and no horizontal clipping',
+          'selected background survives hover',
+          'clearing scope retains native source selection in the actually viewed renamed file',
+          'remaining files have their own selected scope, truthful actual file list and no unsupported activities',
+          'hidden-panel escape and maximized-panel all/unit controls',
+          'narrow-window list remains readable',
           'always-visible question composer',
           'map without decorative stripes',
           'no renderer errors',
         ],
-        screenshots: ['overview.png', 'question.png', 'map.png'].map((name) => join(output, name)),
+        screenshots: [
+          'overview.png',
+          'remaining.png',
+          'scope-cleared-preserves-position.png',
+          'maximized.png',
+          'narrow.png',
+          'question.png',
+          'map.png',
+        ].map((name) => join(output, name)),
       },
       null,
       2,
     ),
   );
+} catch (error) {
+  await page?.screenshot({ path: join(output, 'failure.png'), scale: 'css' });
+  console.error(
+    await page?.evaluate(() => ({
+      active: document.activeElement?.outerHTML,
+      editors: [...document.querySelectorAll('.editor.original [tabindex]')].map((element) => ({
+        tag: element.tagName,
+        className: element.className,
+        role: element.getAttribute('role'),
+        visible: element.getBoundingClientRect().height,
+      })),
+    })),
+  );
+  throw error;
 } finally {
   await app?.close();
   rmSync(scratch, { recursive: true, force: true });

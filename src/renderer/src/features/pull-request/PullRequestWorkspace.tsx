@@ -2,21 +2,24 @@ import type { PullRequestRef } from '@shared/github';
 import { pullRequestKey } from '@shared/pull-request-ref';
 import { reviewUnitCoverage } from '@shared/review-unit';
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect } from 'react';
 import { DiffWorkspace, type WorkspaceSelection } from '../diff/DiffWorkspace';
 import { usePullRequestDiff } from '../diff/queries';
 import { useReviewStatus } from '../review/queries';
 import { useReviewPlan } from '../review/ReviewPlanProvider';
 import { useReviewReading } from '../review/ReviewReadingProvider';
-import { ReviewUnitsBar } from '../review/ReviewUnitsBar';
 import { PullRequestHeader } from './PullRequestHeader';
 import { pullRequestKeys } from './queries';
 
 interface PullRequestWorkspaceProps extends WorkspaceSelection {
   target: PullRequestRef;
+  reviewVisible?: boolean;
 }
 
-export function PullRequestWorkspace({ target, ...selection }: PullRequestWorkspaceProps) {
+export function PullRequestWorkspace({
+  target,
+  reviewVisible = true,
+  ...selection
+}: PullRequestWorkspaceProps) {
   const queryClient = useQueryClient();
   const status = useReviewStatus(target);
   const diff = usePullRequestDiff(target);
@@ -24,19 +27,26 @@ export function PullRequestWorkspace({ target, ...selection }: PullRequestWorksp
   const { focus, select, ask } = useReviewReading();
   const key = pullRequestKey(target);
   const done = status.data?.state === 'done' ? status.data : undefined;
+  const matchesRevision =
+    !!done &&
+    !!diff.data &&
+    done.head === diff.data.head &&
+    (!done.mergeBase || done.mergeBase === diff.data.mergeBase);
   const units =
-    done?.head === diff.data?.head &&
-    (!done?.mergeBase || done.mergeBase === diff.data?.mergeBase) &&
-    plan.steps.some((step) => step.kind === 'changes' && step.visible)
+    matchesRevision && plan.steps.some((step) => step.kind === 'changes' && step.visible)
       ? (done?.review.units ?? [])
       : [];
-  const active = focus?.target === key && focus.head === done?.head ? focus : undefined;
+  const active =
+    units.length && focus?.target === key && focus.head === done?.head ? focus : undefined;
   const coverage = reviewUnitCoverage(units, diff.data?.files.map((file) => file.path) ?? []);
   const unit =
     active?.mode === 'unit' ? units.find((unit) => unit.id === active.unitId) : undefined;
+  const remaining = active?.mode === 'remaining' && coverage.remaining.length > 0;
+  const pendingScope = focus?.target === key && focus.head === done?.head && focus.mode !== 'all';
+  const unavailableScope = pendingScope && !unit && !remaining;
   const focusedFiles =
     unit?.files ??
-    (active?.mode === 'remaining'
+    (remaining
       ? coverage.remaining.map((path) => ({
           path,
           role: 'other' as const,
@@ -45,62 +55,19 @@ export function PullRequestWorkspace({ target, ...selection }: PullRequestWorksp
           beforeRanges: [],
         }))
       : undefined);
-  const onSelect = (value: string) => {
-    if (!done) return;
-    const selected = value.startsWith('unit:')
-      ? units.find((unit) => unit.id === value.slice(5))
-      : undefined;
-    select({
-      target: key,
-      head: done.head,
-      mode: selected ? 'unit' : value === 'remaining' ? 'remaining' : 'all',
-      unitId: selected?.id,
-      paths:
-        selected?.files.map((file) => file.path) ??
-        (value === 'remaining' ? coverage.remaining : undefined),
-    });
-    const path =
-      selected?.files[0]?.path ?? (value === 'remaining' ? coverage.remaining[0] : undefined);
-    if (path) selection.onSelectPath(path);
-  };
-  useEffect(() => {
-    const first = units[0];
-    if (!done || !first || active) return;
-    select({
-      target: key,
-      head: done.head,
-      mode: 'unit',
-      unitId: first.id,
-      paths: first.files.map((file) => file.path),
-    });
-    const path = first.files[0]?.path;
-    if (path) selection.onSelectPath(path);
-  }, [done, units, active, key, select, selection.onSelectPath]);
+  const exit = () =>
+    select({ target: key, head: diff.data?.head ?? done?.head ?? '', mode: 'all' });
   return (
     <DiffWorkspace
       target={{ kind: 'pull-request', ref: target }}
-      header={
-        <>
-          <PullRequestHeader target={target} />
-          {units.length > 0 && (
-            <ReviewUnitsBar
-              units={units}
-              selected={
-                unit ? `unit:${unit.id}` : active?.mode === 'remaining' ? 'remaining' : 'all'
-              }
-              remaining={coverage.remaining.length}
-              linked={coverage.linked}
-              total={coverage.total}
-              onSelect={onSelect}
-            />
-          )}
-        </>
-      }
-      onExitScope={unit ? () => onSelect('all') : undefined}
-      focusFiles={units.length ? focusedFiles : undefined}
-      scopeKey={`${diff.data?.mergeBase}:${diff.data?.head}:${unit?.id ?? active?.mode ?? 'all'}`}
+      header={<PullRequestHeader target={target} />}
+      scopeTitle={unit?.title}
+      showScopeExit={!reviewVisible}
+      onExitScope={unit || remaining ? exit : undefined}
+      focusFiles={focusedFiles}
+      scopeKey={`${diff.data?.mergeBase}:${diff.data?.head}:${unit ? `unit:${unit.id}` : remaining ? 'remaining' : 'all'}`}
       onAskCode={
-        diff.data
+        diff.data && !remaining && !unavailableScope && (!done || matchesRevision)
           ? (selection) => ask({ target: key, head: diff.data.head, unitId: unit?.id, selection })
           : undefined
       }

@@ -25,6 +25,9 @@ function Harness() {
       <button type="button" onClick={() => setUnit(2)}>
         Read second purpose
       </button>
+      <button type="button" onClick={() => setUnit(1)}>
+        Return to first purpose
+      </button>
       <DiffWorkspace
         target={{
           kind: 'pull-request',
@@ -74,4 +77,7 @@ it('reanchors two purposes in one file instead of retaining a citation from the 
   await userEvent.click(screen.getByRole('button', { name: 'Read second purpose' }));
   expect(screen.getByTestId('range')).toHaveTextContent('"line":20');
   expect(screen.getByTestId('range')).toHaveTextContent('"endLine":22');
+  await userEvent.click(screen.getByRole('button', { name: 'Return to first purpose' }));
+  expect(screen.getByTestId('range')).toHaveTextContent('"line":10');
+  expect(screen.getByTestId('range')).not.toHaveTextContent('"line":3');
 });

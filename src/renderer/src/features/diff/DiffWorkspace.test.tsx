@@ -90,7 +90,7 @@ it('navigates every related range across files and baseline-only deletions witho
   await userEvent.click(screen.getByRole('button', { name: 'Previous related range' }));
   expect(screen.getByTestId('editor')).toHaveTextContent('"line":8');
   expect(screen.getByRole('button', { name: 'Next difference (F7)' })).toBeVisible();
-  await userEvent.click(screen.getByRole('button', { name: 'Whole PR' }));
+  await userEvent.click(screen.getByRole('button', { name: 'View all changed files' }));
   expect(screen.queryByRole('button', { name: 'Next related range' })).not.toBeInTheDocument();
 });
 

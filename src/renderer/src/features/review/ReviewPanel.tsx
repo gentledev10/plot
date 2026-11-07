@@ -16,7 +16,7 @@ import {
   reviewContentKey,
   stepTitle,
 } from '@shared/review-plan';
-import type { ReviewUnit } from '@shared/review-unit';
+import { type ReviewUnit, reviewUnitCoverage } from '@shared/review-unit';
 import {
   ChevronDown,
   ChevronRight,
@@ -174,6 +174,21 @@ function PullRequestReview({
     !!diff.data &&
     done.head === diff.data.head &&
     (!done.mergeBase || done.mergeBase === diff.data.mergeBase);
+  const units =
+    matchesRevision && plan.steps.some((step) => step.kind === 'changes' && step.visible)
+      ? (done?.review.units ?? [])
+      : [];
+  const coverage = reviewUnitCoverage(units, [...changedPaths]);
+  const focus =
+    reading.focus?.target === pullRequestKey(target) && reading.focus.head === done?.head
+      ? reading.focus
+      : undefined;
+  const remaining =
+    units.length > 0 && focus?.mode === 'remaining' && coverage.remaining.length > 0;
+  const unavailableScope =
+    focus?.mode === 'unit'
+      ? !units.some((unit) => unit.id === focus.unitId)
+      : focus?.mode === 'remaining' && !remaining;
   useCommand(
     'review.generate',
     generate,
@@ -197,6 +212,8 @@ function PullRequestReview({
         )}
         {renderBody()}
         {diff.data &&
+          !remaining &&
+          !unavailableScope &&
           (done
             ? matchesRevision
             : reading.question?.target === pullRequestKey(target) &&
@@ -204,11 +221,13 @@ function PullRequestReview({
             <ReviewActivities
               target={target}
               head={diff.data.head}
-              units={done?.review.units ?? []}
+              units={units}
               onOpenLocation={onOpenLocation}
             />
           )}
         {diff.data &&
+          !remaining &&
+          !unavailableScope &&
           done &&
           matchesRevision &&
           (() => {
@@ -218,7 +237,7 @@ function PullRequestReview({
               reading.focus.mode === 'unit'
                 ? reading.focus
                 : undefined;
-            const unit = done.review.units?.find((u) => u.id === focus?.unitId);
+            const unit = units.find((u) => u.id === focus?.unitId);
             const paths = diff.data.files
               .filter(
                 (f) =>
@@ -310,7 +329,7 @@ function PullRequestReview({
                     })
                   }
                 >
-                  {t('Whole PR')}
+                  {t('View all')}
                 </button>
               )}
               <StatusMessage onRetry={generate}>
@@ -340,17 +359,68 @@ function PullRequestReview({
                 </button>
               </div>
             )}
+            {unavailableScope && !units.length && (
+              <button
+                type="button"
+                className={styles.link}
+                onClick={() =>
+                  reading.select({
+                    target: pullRequestKey(target),
+                    head: current.head,
+                    mode: 'all',
+                  })
+                }
+              >
+                {t('View all')}
+              </button>
+            )}
             {!!current.review.units?.length &&
               diff.data?.head === current.head &&
               plan.steps.some((step) => step.kind === 'changes' && step.visible) && (
-                <ReviewScope target={target} head={current.head} units={current.review.units} />
+                <ReviewScope
+                  target={target}
+                  head={current.head}
+                  units={units}
+                  remaining={coverage.remaining}
+                />
               )}
-            {diff.data?.head === current.head &&
-            reading.focus?.target === pullRequestKey(target) &&
-            reading.focus.head === current.head &&
-            reading.focus.mode === 'unit' &&
-            plan.steps.some((step) => step.kind === 'changes' && step.visible) &&
-            current.review.units?.some((unit) => unit.id === reading.focus?.unitId) ? (
+            {remaining ? (
+              <section
+                aria-label={t('Other changed files ({count})', {
+                  count: coverage.remaining.length,
+                })}
+              >
+                <h3>{t('Other changed files ({count})', { count: coverage.remaining.length })}</h3>
+                <p>
+                  {t(
+                    'Changed files not assigned to a reading unit. This does not indicate whether they were inspected.',
+                  )}
+                </p>
+                <ul>
+                  {coverage.remaining.map((path) => (
+                    <li key={path}>
+                      <button
+                        type="button"
+                        className={styles.link}
+                        onClick={() => onOpenLocation({ path, line: 1 })}
+                      >
+                        {path}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <p>
+                  {t(
+                    'Questions and execution are not available for this scope. Choose View all or a reading unit to continue.',
+                  )}
+                </p>
+              </section>
+            ) : diff.data?.head === current.head &&
+              reading.focus?.target === pullRequestKey(target) &&
+              reading.focus.head === current.head &&
+              reading.focus.mode === 'unit' &&
+              plan.steps.some((step) => step.kind === 'changes' && step.visible) &&
+              current.review.units?.some((unit) => unit.id === reading.focus?.unitId) ? (
               <UnitReview
                 execution={{ ref: target, head: current.head, unitId: reading.focus.unitId }}
                 unit={

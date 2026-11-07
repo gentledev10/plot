@@ -32,6 +32,8 @@ interface DiffWorkspaceProps extends WorkspaceSelection {
   focusFiles?: ReviewUnitFile[];
   scopeKey?: string;
   onExitScope?(): void;
+  scopeTitle?: string;
+  showScopeExit?: boolean;
   onAskCode?(selection: ReviewCodeSelection): void;
 }
 const DEFAULT_SETTINGS: DiffSettings = {
@@ -56,6 +58,8 @@ export function DiffWorkspace({
   focusFiles,
   scopeKey,
   onExitScope,
+  scopeTitle,
+  showScopeExit = true,
   onAskCode,
 }: DiffWorkspaceProps) {
   const t = useT();
@@ -67,14 +71,24 @@ export function DiffWorkspace({
       : all;
   }, [diff.data, focusFiles]);
   const current = files.find((file) => file.path === selectedPath) ?? files[0];
+  // Keep the shared file-tree selection in sync with a scope fallback. Clearing
+  // that scope must retain the file actually being read, not an older selection.
+  useEffect(() => {
+    if (current && current.path !== selectedPath) onSelectPath(current.path);
+  }, [current, selectedPath, onSelectPath]);
   const [codeSelection, setCodeSelection] = useState<ReviewCodeSelection>();
   const sourceKey = targetKey(target);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new file, revision scope or target invalidates the previous editor selection
   useEffect(() => setCodeSelection(undefined), [current?.path, scopeKey, sourceKey]);
-  const [scopedReveal, setScopedReveal] = useState({ request: reveal, scopeKey });
-  if (scopedReveal.request !== reveal) setScopedReveal({ request: reveal, scopeKey });
+  const [scopedReveal, setScopedReveal] = useState({ request: reveal, scopeKey, eligible: true });
+  if (scopedReveal.request !== reveal)
+    setScopedReveal({ request: reveal, scopeKey, eligible: true });
+  else if (scopedReveal.scopeKey !== scopeKey)
+    setScopedReveal({ request: reveal, scopeKey, eligible: false });
   const revealHere =
-    scopedReveal.scopeKey === scopeKey && reveal?.path === current?.path ? reveal : undefined;
+    scopedReveal.eligible && scopedReveal.scopeKey === scopeKey && reveal?.path === current?.path
+      ? reveal
+      : undefined;
   const focused = focusFiles?.find((file) => file.path === current?.path);
   const focusReveal = useMemo(() => {
     const range = focused?.ranges[0] ?? focused?.beforeRanges[0];
@@ -87,7 +101,10 @@ export function DiffWorkspace({
         }
       : undefined;
   }, [focused, scopeKey, current?.path]);
-  const hasSelectedUnit = onExitScope !== undefined;
+  const hasSelectedUnit =
+    onExitScope !== undefined &&
+    (scopeTitle !== undefined ||
+      focusFiles?.some((file) => file.ranges.length || file.beforeRanges.length));
   const related = useMemo(
     () =>
       hasSelectedUnit
@@ -318,52 +335,37 @@ export function DiffWorkspace({
     }
     return (
       <>
-        {onExitScope && (
+        {onExitScope && (hasSelectedUnit || showScopeExit) && (
           <nav className={styles.relatedRanges} aria-label={t('Related ranges')}>
-            <button type="button" onClick={() => navigateRelated(-1)} disabled={rangeIndex <= 0}>
-              {t('Previous related range')}
-            </button>
-            <span aria-live="polite">
-              {related.length ? `${rangeIndex + 1} / ${related.length}` : t('No related ranges')}
-            </span>
-            <button
-              type="button"
-              onClick={() => navigateRelated(1)}
-              disabled={rangeIndex >= related.length - 1}
-            >
-              {t('Next related range')}
-            </button>
-            <button type="button" onClick={onExitScope}>
-              {t('Whole PR')}
-            </button>
-          </nav>
-        )}
-        {focusFiles && (
-          <nav className={styles.relatedFiles} aria-label={t('Files in this change')}>
-            {focusFiles.map((file) => (
-              <button
-                type="button"
-                key={file.path}
-                aria-pressed={file.path === current.path}
-                onClick={() => onSelectPath(file.path)}
-                title={file.reason}
-              >
-                <span>
-                  {t(
-                    file.role === 'test'
-                      ? 'Test'
-                      : file.role === 'implementation'
-                        ? 'Implementation'
-                        : file.role === 'configuration'
-                          ? 'Configuration'
-                          : file.role === 'documentation'
-                            ? 'Documentation'
-                            : 'File',
-                  )}
-                </span>{' '}
-                {file.path}
+            {scopeTitle && <strong className={styles.scopeTitle}>{scopeTitle}</strong>}
+            {hasSelectedUnit && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => navigateRelated(-1)}
+                  disabled={rangeIndex <= 0}
+                >
+                  {t('Previous related range')}
+                </button>
+                <span aria-live="polite">
+                  {related.length
+                    ? `${rangeIndex + 1} / ${related.length}`
+                    : t('No related ranges')}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => navigateRelated(1)}
+                  disabled={rangeIndex >= related.length - 1}
+                >
+                  {t('Next related range')}
+                </button>
+              </>
+            )}
+            {showScopeExit && (
+              <button type="button" onClick={onExitScope}>
+                {t('View all changed files')}
               </button>
-            ))}
+            )}
           </nav>
         )}
         <DiffToolbar

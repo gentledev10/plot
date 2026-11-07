@@ -80,7 +80,7 @@ Use the same diff viewer for your own work and changes produced by coding agents
 
 After choosing **Review changes**, use the overview to move from explanation to evidence:
 
-1. **Focus the reading.** **Read by change** groups related code, tests and documentation. Use **Scope** to switch between **Whole PR** and an individual change; the saved overview, diagrams and source links stay connected.
+1. **Focus the reading.** The visible reading-scope list in the AI panel starts at **View all**. Choose a purpose unit to read related code, tests and documentation, or **Other changed files** for files outside those units; the saved overview and source links stay connected without another AI request.
 2. **Ask a question.** Use **Ask about this change**, or select code on either side of the diff and choose **Ask about selected code**. Check the displayed scope and submit explicitly. Selecting code, typing or changing scope never sends a request by itself.
 3. **Look for possible bugs.** In **AI code review**, choose **Find possible bugs**. A fresh AI session inspects the code; if it reports candidates, a second session with the same tool checks their evidence. This does not execute code or tests, and the findings are not confirmed defects or an approval.
 4. **Try an explanation model.** Expand **Try inputs and error cases** for supported conditional logic. Adjust inputs or choose boundary and failure scenarios to compare predicted paths and results. This bounded model does not run repository code or measure test coverage; broader calculations, loops and concurrency are outside its scope.
