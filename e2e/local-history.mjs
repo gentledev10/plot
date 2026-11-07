@@ -19,7 +19,15 @@ writeFileSync(
 );
 const fixtureReview = {
   summary: 'Fixture local overview for selected commits.',
-  changes: [],
+  changes: [
+    {
+      title: 'Selected snapshot evidence',
+      before: 'The original selected file.',
+      after: 'The selected patch updates two lines.',
+      beforeLocation: { path: 'first.txt', line: 1, endLine: 2 },
+      afterLocation: { path: 'first.txt', line: 1, endLine: 2 },
+    },
+  ],
   flows: [],
   architecture: { nodes: [], edges: [] },
   impacts: [],
@@ -62,9 +70,11 @@ const commitFile = (path, content, subject) => {
 git('init', '-q', '-b', 'main');
 git('config', 'user.name', 'Local history fixture');
 git('config', 'user.email', 'fixture@example.com');
+writeFileSync(join(repository, 'first.txt'), 'first-before\nbefore-second\n');
+git('add', 'first.txt');
 commitFile('base.txt', 'base\n', 'Create baseline');
 git('switch', '-qc', 'feature');
-const first = commitFile('first.txt', 'first-selected\n', 'First selected change');
+const first = commitFile('first.txt', 'first-selected\nafter-second\n', 'First selected change');
 commitFile('middle.txt', 'must-not-be-included\n', 'Unselected middle change');
 const last = commitFile('last.txt', 'last-selected\n', 'Last selected change');
 writeFileSync(join(repository, 'dirty.txt'), 'working-tree-only\n');
@@ -149,6 +159,24 @@ try {
   await page.getByText(fixtureReview.summary, { exact: true }).waitFor();
   assert.equal(readFileSync(join(scratch, 'generations'), 'utf8').trim().split('\n').length, 1);
   pass('Generate a local overview through real IPC and an isolated fixture AI CLI');
+  const evidence = page
+    .getByRole('complementary', { name: 'AI overview' })
+    .getByRole('button', { name: 'first.txt:1–2', exact: true });
+  await evidence.first().click();
+  await page.locator('.editor.original .monaco-editor.focused').waitFor();
+  await page.keyboard.press('Meta+c');
+  assert.equal(
+    await app.evaluate(({ clipboard }) => clipboard.readText()),
+    'first-before\nbefore-second',
+  );
+  await evidence.last().click();
+  await page.locator('.editor.modified .monaco-editor.focused').waitFor();
+  await page.keyboard.press('Meta+c');
+  assert.equal(
+    await app.evaluate(({ clipboard }) => clipboard.readText()),
+    'first-selected\nafter-second',
+  );
+  pass('Open exact selected local before/after ranges in native Monaco');
   await page.screenshot({
     path: join(root, 'dist/local-history-selected-commits.png'),
     scale: 'css',

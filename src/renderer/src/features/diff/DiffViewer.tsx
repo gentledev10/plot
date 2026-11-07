@@ -28,6 +28,7 @@ export interface DiffViewerHandle {
 
 export interface LineRequest {
   line: number;
+  endLine?: number;
   key: number | string;
   side?: 'original' | 'modified';
 }
@@ -209,8 +210,15 @@ export function DiffViewer({
     pendingJump.current = undefined;
     const modified =
       revealLine.side === 'original' ? editor.getOriginalEditor() : editor.getModifiedEditor();
-    modified.setPosition({ lineNumber: revealLine.line, column: 1 });
-    modified.revealLineInCenter(revealLine.line);
+    const endLine = revealLine.endLine ?? revealLine.line;
+    modified.setSelection({
+      startLineNumber: revealLine.line,
+      startColumn: 1,
+      endLineNumber: endLine,
+      endColumn: modified.getModel()?.getLineMaxColumn(endLine) ?? 1,
+    });
+    modified.revealLinesInCenter(revealLine.line, endLine);
+    modified.focus();
     caretTouched.current = true;
   }, [revealLine]);
 
@@ -288,10 +296,18 @@ export function DiffViewer({
         if (!editor) {
           return undefined;
         }
-        const line = caretTouched.current
-          ? (editor.getModifiedEditor().getPosition()?.lineNumber ?? 0)
-          : 0;
-        const index = findAdjacentChange(changes.current, line, direction);
+        const original = editor.getOriginalEditor();
+        const fromOriginal = original.hasTextFocus();
+        const source = fromOriginal ? original : editor.getModifiedEditor();
+        const line = caretTouched.current ? (source.getPosition()?.lineNumber ?? 0) : 0;
+        // Compare anchors in the focused editor's coordinates, including empty-side hunks.
+        const anchors = fromOriginal
+          ? changes.current.map((change) => ({
+              ...change,
+              modifiedStartLineNumber: change.originalStartLineNumber,
+            }))
+          : changes.current;
+        const index = findAdjacentChange(anchors, line, direction);
         if (index === undefined) {
           return undefined;
         }
@@ -322,6 +338,7 @@ function reveal(editor: monaco.editor.IStandaloneDiffEditor, changes: LineChange
   const modified = editor.getModifiedEditor();
   modified.setPosition({ lineNumber: line, column: 1 });
   modified.revealLineInCenterIfOutsideViewport(line);
+  modified.focus();
 }
 
 function toMonaco(decorations: ChangeDecoration[]): monaco.editor.IModelDeltaDecoration[] {

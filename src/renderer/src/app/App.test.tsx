@@ -43,6 +43,46 @@ function api() {
 }
 
 describe('App', () => {
+  it.each(['original', 'modified'] as const)(
+    'carries %s citation ranges into the diff editor',
+    async (side) => {
+      renderWithApi(<App />, {
+        ...api(),
+        getReviewStatus: vi.fn().mockResolvedValue({
+          state: 'done',
+          head: diff.head,
+          createdAt: new Date().toISOString(),
+          review: {
+            summary: 'Side-specific evidence.',
+            changes: [
+              {
+                title: 'Range',
+                before: 'Was old.',
+                after: 'Is new.',
+                [side === 'original' ? 'beforeLocation' : 'afterLocation']: {
+                  path: 'src/login.ts',
+                  line: 2,
+                  endLine: 4,
+                  side,
+                  verified: true,
+                },
+              },
+            ],
+            flows: [],
+            architecture: { nodes: [], edges: [] },
+            impacts: [],
+            readingOrder: [],
+          },
+        }),
+      });
+      await userEvent.click(await screen.findByRole('button', { name: /Fix login redirect/ }));
+      await userEvent.click(await screen.findByRole('button', { name: 'src/login.ts:2–4' }));
+      const viewer = await screen.findByTestId('diff-viewer');
+      expect(viewer).toHaveAttribute('data-reveal-side', side);
+      expect(viewer).toHaveAttribute('data-reveal-line', '2');
+      expect(viewer).toHaveAttribute('data-reveal-end', '4');
+    },
+  );
   it('nests review format under AI settings and opens the matching page', async () => {
     renderWithApi(<App />, {
       ...api(),

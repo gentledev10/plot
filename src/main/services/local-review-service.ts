@@ -141,6 +141,27 @@ export function createLocalReviewService(options: Options): LocalReviewService {
   }
   const identity = (target: LocalTarget, signature: string, language: Language, plan: ReviewPlan) =>
     hash(JSON.stringify([targetKey(target), signature, language, reviewContentKey(plan)]));
+  function verifiedSnapshot(
+    review: ReturnType<typeof parseReviewMap>,
+    snapshot: Awaited<ReturnType<typeof capture>>,
+  ) {
+    const lines = (contents: Map<string, BlobContent>, path: string) => {
+      const content = contents.get(path);
+      if (content?.kind !== 'text') return undefined;
+      return content.text === ''
+        ? 0
+        : content.text.split('\n').length - (content.text.endsWith('\n') ? 1 : 0);
+    };
+    return verifyLocations(
+      linkReviewUnits(review, new Set(snapshot.files.map((file) => file.path))),
+      (path) => lines(snapshot.after, path),
+      {
+        files: snapshot.files,
+        changedPaths: new Set(snapshot.files.map((file) => file.path)),
+        beforeLineCount: (path) => lines(snapshot.before, path),
+      },
+    );
+  }
   async function execute(
     target: LocalTarget,
     key: string,
@@ -186,9 +207,7 @@ export function createLocalReviewService(options: Options): LocalReviewService {
         language,
         planKey: reviewContentKey(plan),
         head: snapshot.signature,
-        review: verifyLocations(configuredReview(result.output, plan, files, language), (path) =>
-          context?.lines.get(path),
-        ),
+        review: verifiedSnapshot(configuredReview(result.output, plan, files, language), snapshot),
         createdAt: new Date().toISOString(),
         provider: selected.provider,
         model: selected.model,
@@ -243,10 +262,7 @@ export function createLocalReviewService(options: Options): LocalReviewService {
         return {
           state: 'done',
           ...stored,
-          review: verifyLocations(parseReviewMap(stored.review), (path) => {
-            const content = snapshot.after.get(path);
-            return content?.kind === 'text' ? content.text.split('\n').length : undefined;
-          }),
+          review: verifiedSnapshot(parseReviewMap(stored.review), snapshot),
         };
       } catch {
         return { state: 'idle' };

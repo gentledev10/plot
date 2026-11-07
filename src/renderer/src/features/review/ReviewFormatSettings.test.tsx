@@ -40,7 +40,7 @@ function setup(setPreference = vi.fn().mockResolvedValue(undefined)) {
         head: 'abc',
         createdAt: new Date().toISOString(),
       }),
-      getPullRequestDiff: vi.fn().mockResolvedValue({ files: [] }),
+      getPullRequestDiff: vi.fn().mockResolvedValue({ files: [], head: 'abc', mergeBase: 'base' }),
       startReview: vi.fn().mockResolvedValue(undefined),
     },
   );
@@ -139,7 +139,9 @@ describe('review format', () => {
             ],
           },
         }),
-        getPullRequestDiff: vi.fn().mockResolvedValue({ files: [] }),
+        getPullRequestDiff: vi
+          .fn()
+          .mockResolvedValue({ files: [], head: 'abc', mergeBase: 'base' }),
       });
       const diagram = await screen.findByTestId('diagram');
       expect(diagram.textContent).toMatch(

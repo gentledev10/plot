@@ -64,7 +64,13 @@ export function DiffViewer({
   }));
 
   return (
-    <div data-testid="diff-viewer" data-path={path} data-reveal-line={revealLine?.line}>
+    <div
+      data-testid="diff-viewer"
+      data-path={path}
+      data-reveal-line={revealLine?.line}
+      data-reveal-side={revealLine?.side}
+      data-reveal-end={revealLine?.endLine}
+    >
       <pre data-testid="original">{original}</pre>
       <pre data-testid="modified">{modified}</pre>
     </div>

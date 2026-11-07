@@ -42,6 +42,11 @@ describe('buildReviewPrompt', () => {
     expect(configured).toContain('kind="sequence"');
     expect(configured).toContain('kind="flowchart"');
   });
+  it('requires separate inspected baseline and head ranges for key-change prose', () => {
+    expect(prompt).toContain('beforeLocation');
+    expect(prompt).toContain('afterLocation');
+    expect(prompt).toContain('Never invent missing baseline evidence');
+  });
   it('points at the context files', () => {
     expect(prompt).toContain('/tmp/review/context/pull-request.diff');
     expect(prompt).toContain('/tmp/review/context/repository-files.txt');

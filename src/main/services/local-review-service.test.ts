@@ -45,7 +45,9 @@ const roots: string[] = [];
 afterEach(async () => {
   await Promise.all(roots.map((root) => rm(root, { recursive: true, force: true })));
 });
-async function setup(run = async (_input: AgentRunInput) => ({ output: fixture })) {
+async function setup(
+  run: (input: AgentRunInput) => Promise<{ output: unknown }> = async () => ({ output: fixture }),
+) {
   const root = await mkdtemp(join(tmpdir(), 'plot-local-review-test-'));
   roots.push(root);
   const local = {
@@ -73,6 +75,30 @@ async function setup(run = async (_input: AgentRunInput) => ({ output: fixture }
     });
   return { root, local, agent, options, service, settled };
 }
+it('verifies before and after ranges from exact selected snapshots, including cache reuse', async () => {
+  const { service, settled, options } = await setup(async () => ({
+    output: {
+      ...fixture,
+      changes: [
+        {
+          ...fixture.changes[0],
+          beforeLocation: { path: file.path, line: 1, endLine: 1 },
+          afterLocation: { path: file.path, line: 1, endLine: 2 },
+        },
+      ],
+    },
+  }));
+  await service.startLocalReview(target);
+  await settled();
+  for (const current of [service, createLocalReviewService(options)]) {
+    const status = await current.getLocalReviewStatus(target);
+    expect(status.state).toBe('done');
+    if (status.state !== 'done') throw new Error('Expected snapshot');
+    expect(status.review.changes[0]?.beforeLocation?.verified).toBe(true);
+    expect(status.review.changes[0]?.afterLocation?.verified).toBe(false);
+  }
+});
+
 it('runs the selected agent against isolated selected snapshots and returns verified local overview status', async () => {
   let workspace = '';
   const { root, service, settled, agent } = await setup(async (input) => {

@@ -100,7 +100,7 @@ export function SequenceDiagram({
             const source = graph.nodes[participant.index];
             const location = source?.location;
             const open =
-              location && onOpen && changedPaths.has(location.path)
+              location?.verified === true && onOpen && changedPaths.has(location.path)
                 ? () => onOpen(location)
                 : undefined;
             const showIcon = participant.role !== 'component';

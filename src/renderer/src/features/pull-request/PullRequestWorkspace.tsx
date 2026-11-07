@@ -26,6 +26,7 @@ export function PullRequestWorkspace({ target, ...selection }: PullRequestWorksp
   const done = status.data?.state === 'done' ? status.data : undefined;
   const units =
     done?.head === diff.data?.head &&
+    (!done?.mergeBase || done.mergeBase === diff.data?.mergeBase) &&
     plan.steps.some((step) => step.kind === 'changes' && step.visible)
       ? (done?.review.units ?? [])
       : [];
@@ -95,8 +96,9 @@ export function PullRequestWorkspace({ target, ...selection }: PullRequestWorksp
           )}
         </>
       }
+      onExitScope={unit ? () => onSelect('all') : undefined}
       focusFiles={units.length ? focusedFiles : undefined}
-      scopeKey={`${diff.data?.head}:${unit?.id ?? active?.mode ?? 'all'}`}
+      scopeKey={`${diff.data?.mergeBase}:${diff.data?.head}:${unit?.id ?? active?.mode ?? 'all'}`}
       onAskCode={
         diff.data
           ? (selection) => ask({ target: key, head: diff.data.head, unitId: unit?.id, selection })

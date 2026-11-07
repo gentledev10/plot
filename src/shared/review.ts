@@ -7,7 +7,10 @@ import type { ReviewSimulation } from './simulation';
 
 export interface CodeLocation {
   path: string;
+  sourcePath?: string;
   line: number;
+  endLine?: number;
+  side?: 'original' | 'modified';
   verified?: boolean;
 }
 
@@ -15,6 +18,8 @@ export interface KeyChange {
   title: string;
   before: string;
   after: string;
+  beforeLocation?: CodeLocation;
+  afterLocation?: CodeLocation;
   location?: CodeLocation;
 }
 
@@ -65,6 +70,7 @@ export interface ReviewPoint {
 }
 
 export interface ReadingStep {
+  side?: 'original';
   path: string;
   reason: string;
 }
@@ -113,6 +119,7 @@ export interface ReviewMap {
 }
 
 export interface StoredReview {
+  mergeBase?: string;
   planKey?: string;
   language?: Language;
   review: ReviewMap;

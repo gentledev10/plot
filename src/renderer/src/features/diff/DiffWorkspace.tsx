@@ -16,6 +16,8 @@ import { type DiffTarget, targetKey } from './target';
 export interface LocationRequest {
   path: string;
   line: number;
+  endLine?: number;
+  side?: 'original' | 'modified';
   key: number;
 }
 export interface WorkspaceSelection {
@@ -29,6 +31,7 @@ interface DiffWorkspaceProps extends WorkspaceSelection {
   onRefresh(): void;
   focusFiles?: ReviewUnitFile[];
   scopeKey?: string;
+  onExitScope?(): void;
   onAskCode?(selection: ReviewCodeSelection): void;
 }
 const DEFAULT_SETTINGS: DiffSettings = {
@@ -52,6 +55,7 @@ export function DiffWorkspace({
   onSelectPath,
   focusFiles,
   scopeKey,
+  onExitScope,
   onAskCode,
 }: DiffWorkspaceProps) {
   const t = useT();
@@ -67,22 +71,106 @@ export function DiffWorkspace({
   const sourceKey = targetKey(target);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new file, revision scope or target invalidates the previous editor selection
   useEffect(() => setCodeSelection(undefined), [current?.path, scopeKey, sourceKey]);
+  const [scopedReveal, setScopedReveal] = useState({ request: reveal, scopeKey });
+  if (scopedReveal.request !== reveal) setScopedReveal({ request: reveal, scopeKey });
+  const revealHere =
+    scopedReveal.scopeKey === scopeKey && reveal?.path === current?.path ? reveal : undefined;
   const focused = focusFiles?.find((file) => file.path === current?.path);
   const focusReveal = useMemo(() => {
     const range = focused?.ranges[0] ?? focused?.beforeRanges[0];
     return range
       ? {
           line: range.startLine,
+          endLine: range.endLine,
           side: focused?.ranges.length ? ('modified' as const) : ('original' as const),
           key: `${scopeKey}:${current?.path}`,
         }
       : undefined;
   }, [focused, scopeKey, current?.path]);
-  const [settings, setSettings] = usePreference('diff.settings', DEFAULT_SETTINGS);
+  const hasSelectedUnit = onExitScope !== undefined;
+  const related = useMemo(
+    () =>
+      hasSelectedUnit
+        ? (focusFiles ?? [])
+            .flatMap((file) => [
+              ...file.ranges.map((range) => ({
+                path: file.path,
+                line: range.startLine,
+                endLine: range.endLine,
+                side: 'modified' as const,
+              })),
+              ...file.beforeRanges.map((range) => ({
+                path: file.path,
+                line: range.startLine,
+                endLine: range.endLine,
+                side: 'original' as const,
+              })),
+            ])
+            .filter(
+              (range, index, all) =>
+                files.some((file) => file.path === range.path) &&
+                all.findIndex(
+                  (other) =>
+                    other.path === range.path &&
+                    other.side === range.side &&
+                    other.line === range.line &&
+                    other.endLine === range.endLine,
+                ) === index,
+            )
+        : [],
+    [focusFiles, hasSelectedUnit, files],
+  );
+  const [rangeCursor, setRangeCursor] = useState<{
+    scopeKey?: string;
+    index: number;
+    key: number;
+  }>();
+  const rangeSequence = useRef(0);
+  const rangeIndex =
+    rangeCursor &&
+    rangeCursor.scopeKey === scopeKey &&
+    related[rangeCursor.index]?.path === current?.path
+      ? rangeCursor.index
+      : related.findIndex((range) => range.path === current?.path);
+  const selectedRange =
+    rangeCursor && rangeCursor.scopeKey === scopeKey && rangeCursor.index === rangeIndex
+      ? related[rangeIndex]
+      : undefined;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: scope changes invalidate explicit navigation even when the cited file is unchanged
+  useEffect(() => {
+    setRangeCursor(undefined);
+    setJump(undefined);
+  }, [reveal, scopeKey]);
+  function navigateRelated(offset: number) {
+    const index = rangeIndex + offset;
+    const range = related[index];
+    if (!range) return;
+    setJump(undefined);
+    setRangeCursor({ scopeKey, index, key: ++rangeSequence.current });
+    onSelectPath(range.path);
+  }
   const [jump, setJump] = useState<{
     path: string;
     at: 'first' | 'last';
   }>();
+  const [settings, setSettings] = usePreference('diff.settings', DEFAULT_SETTINGS);
+  const activeReveal = useMemo(
+    () =>
+      jump?.path === current?.path
+        ? undefined
+        : selectedRange
+          ? { ...selectedRange, key: `related:${rangeCursor?.key}` }
+          : (revealHere ?? focusReveal),
+    [jump, current?.path, selectedRange, rangeCursor?.key, revealHere, focusReveal],
+  );
+  const lastRevealKey = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const key = `${current?.path}:${activeReveal?.key}`;
+    if (lastRevealKey.current === key) return;
+    lastRevealKey.current = key;
+    if (activeReveal?.side === 'original' && !settings.sideBySide)
+      setSettings({ ...settings, sideBySide: true });
+  }, [current?.path, activeReveal?.key, activeReveal?.side, settings, setSettings]);
   const [fileState, setFileState] = useState<FileState>({});
   const viewer = useRef<DiffViewerHandle>(null);
   const nextShortcut = useShortcutLabel('diff.nextDifference');
@@ -228,9 +316,28 @@ export function DiffWorkspace({
         </StatusMessage>
       );
     }
-    const revealHere = reveal?.path === current.path ? reveal : undefined;
     return (
       <>
+        {onExitScope && (
+          <nav className={styles.relatedRanges} aria-label={t('Related ranges')}>
+            <button type="button" onClick={() => navigateRelated(-1)} disabled={rangeIndex <= 0}>
+              {t('Previous related range')}
+            </button>
+            <span aria-live="polite">
+              {related.length ? `${rangeIndex + 1} / ${related.length}` : t('No related ranges')}
+            </span>
+            <button
+              type="button"
+              onClick={() => navigateRelated(1)}
+              disabled={rangeIndex >= related.length - 1}
+            >
+              {t('Next related range')}
+            </button>
+            <button type="button" onClick={onExitScope}>
+              {t('Whole PR')}
+            </button>
+          </nav>
+        )}
         {focusFiles && (
           <nav className={styles.relatedFiles} aria-label={t('Files in this change')}>
             {focusFiles.map((file) => (
@@ -288,15 +395,8 @@ export function DiffWorkspace({
           target={target}
           file={current}
           settings={settings}
-          initialChange={revealHere ? undefined : jump?.path === current.path ? jump.at : 'first'}
-          revealLine={
-            revealHere
-              ? {
-                  line: revealHere.line,
-                  key: revealHere.key,
-                }
-              : focusReveal
-          }
+          initialChange={activeReveal ? undefined : jump?.path === current.path ? jump.at : 'first'}
+          revealLine={activeReveal}
           focusRanges={
             focused ? { original: focused.beforeRanges, modified: focused.ranges } : undefined
           }

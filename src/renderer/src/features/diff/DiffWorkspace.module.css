@@ -1,3 +1,24 @@
+.relatedRanges {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--color-border);
+  font-size: 12px;
+}
+.relatedRanges button {
+  color: var(--color-text-muted);
+  background: none;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  padding: 3px 6px;
+  cursor: pointer;
+}
+.relatedRanges button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
 .workspace {
   display: flex;
   flex-direction: column;

@@ -10,7 +10,11 @@ import { useReviewReading } from './ReviewReadingProvider';
 const target = { host: 'github.com', owner: 'octocat', repo: 'hello-world', number: 42 };
 const head = 'd'.repeat(40);
 
-function Fixture() {
+function Fixture({
+  onOpenLocation = () => {},
+}: {
+  onOpenLocation?: (location: import('@shared/review').CodeLocation) => void;
+}) {
   const reading = useReviewReading();
   return (
     <>
@@ -22,7 +26,7 @@ function Fixture() {
       >
         Select unit
       </button>
-      <ReviewPanel target={target} onOpenLocation={() => {}} />
+      <ReviewPanel target={target} onOpenLocation={onOpenLocation} />
     </>
   );
 }
@@ -58,11 +62,26 @@ it('structures unit summaries, rationale evidence and file reading reasons', asy
       },
     ],
   };
-  renderWithApi(<Fixture />, {
+  const onOpenLocation = vi.fn();
+  renderWithApi(<Fixture onOpenLocation={onOpenLocation} />, {
     getReviewStatus: vi
       .fn()
       .mockResolvedValue({ state: 'done', review, head, createdAt: new Date().toISOString() }),
-    getPullRequestDiff: vi.fn().mockResolvedValue({ head, mergeBase: 'c'.repeat(40), files: [] }),
+    getPullRequestDiff: vi.fn().mockResolvedValue({
+      head,
+      mergeBase: 'c'.repeat(40),
+      files: [
+        {
+          path: 'src/input.ts',
+          status: 'modified',
+          kind: 'file',
+          oldBlob: 'a'.repeat(40),
+          newBlob: 'b'.repeat(40),
+          additions: 1,
+          deletions: 1,
+        },
+      ],
+    }),
   });
   await screen.findByText('Overview.', { exact: false });
   await userEvent.click(screen.getByRole('button', { name: 'Select unit' }));
@@ -72,4 +91,6 @@ it('structures unit summaries, rationale evidence and file reading reasons', asy
   expect(within(unit).getByText('ambiguity').tagName).toBe('STRONG');
   expect(within(unit).getByText('Read the guard').closest('ol')).not.toBeNull();
   expect(within(unit).getByText('Inference — check this')).toBeVisible();
+  await userEvent.click(within(unit).getByRole('button', { name: 'src/input.ts' }));
+  expect(onOpenLocation).toHaveBeenCalledWith({ path: 'src/input.ts', line: 1, side: 'modified' });
 });

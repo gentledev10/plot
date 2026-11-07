@@ -1,6 +1,12 @@
 import type { Language } from './language';
 
 export const korean: Record<string, string> = {
+  'Related ranges': '관련 코드 범위',
+  'Previous related range': '이전 관련 범위',
+  'Next related range': '다음 관련 범위',
+  'No related ranges': '관련 범위 없음',
+  'This overview belongs to a different revision. Generate again to review the current changes.':
+    '이 개요는 다른 리비전의 분석입니다. 현재 변경을 검토하려면 다시 생성하세요.',
   'Explain local changes': '로컬 변경 설명',
   'Reading local changes…': '로컬 변경 분석 중…',
   'your chosen AI provider': '선택한 AI 제공업체',

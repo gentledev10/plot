@@ -57,6 +57,24 @@ function output(overrides: Record<string, unknown> = {}) {
   };
 }
 
+it('parses explicit before and after ranges without trusting model verification', () => {
+  const change = parseReviewMap(
+    output({
+      changes: [
+        {
+          title: 'Rename',
+          before: 'Old',
+          after: 'New',
+          beforeLocation: { path: 'old.ts', line: 2, endLine: 4, verified: true },
+          afterLocation: { path: 'new.ts', line: 5, endLine: 7, verified: true },
+        },
+      ],
+    }),
+  ).changes[0];
+  expect(change?.beforeLocation).toEqual({ path: 'old.ts', line: 2, endLine: 4, side: 'original' });
+  expect(change?.afterLocation).toEqual({ path: 'new.ts', line: 5, endLine: 7, side: 'modified' });
+});
+
 describe('REVIEW_SCHEMA', () => {
   it('requires every section, so the AI cannot skip one', () => {
     expect(REVIEW_SCHEMA.required).toEqual([

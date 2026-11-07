@@ -169,6 +169,11 @@ function PullRequestReview({
     if (plan.steps.length > 0) start.mutate();
   };
   const done = status.data?.state === 'done' ? status.data : undefined;
+  const matchesRevision =
+    !!done &&
+    !!diff.data &&
+    done.head === diff.data.head &&
+    (!done.mergeBase || done.mergeBase === diff.data.mergeBase);
   useCommand(
     'review.generate',
     generate,
@@ -191,16 +196,21 @@ function PullRequestReview({
           </StatusMessage>
         )}
         {renderBody()}
-        {diff.data && (done || reading.question?.target === pullRequestKey(target)) && (
-          <ReviewActivities
-            target={target}
-            head={diff.data.head}
-            units={done?.review.units ?? []}
-            onOpenLocation={onOpenLocation}
-          />
-        )}
+        {diff.data &&
+          (done
+            ? matchesRevision
+            : reading.question?.target === pullRequestKey(target) &&
+              reading.question.head === diff.data.head) && (
+            <ReviewActivities
+              target={target}
+              head={diff.data.head}
+              units={done?.review.units ?? []}
+              onOpenLocation={onOpenLocation}
+            />
+          )}
         {diff.data &&
           done &&
+          matchesRevision &&
           (() => {
             const focus =
               reading.focus?.target === pullRequestKey(target) &&
@@ -285,6 +295,31 @@ function PullRequestReview({
           </StatusMessage>
         );
       case 'done':
+        if (!matchesRevision)
+          return (
+            <>
+              {reading.focus?.target === pullRequestKey(target) && reading.focus.mode !== 'all' && (
+                <button
+                  type="button"
+                  className={styles.link}
+                  onClick={() =>
+                    reading.select({
+                      target: pullRequestKey(target),
+                      head: diff.data?.head ?? current.head,
+                      mode: 'all',
+                    })
+                  }
+                >
+                  {t('Whole PR')}
+                </button>
+              )}
+              <StatusMessage onRetry={generate}>
+                {t(
+                  'This overview belongs to a different revision. Generate again to review the current changes.',
+                )}
+              </StatusMessage>
+            </>
+          );
         return (
           <>
             {(current.planKey ?? reviewContentKey(defaultReviewPlan())) !==
@@ -523,11 +558,22 @@ function UnitReview({
                           : 'File',
                 )}
               </span>
-              <LocationLink
-                location={{ path: file.path, line: file.ranges[0]?.startLine ?? 1 }}
-                changedPaths={changedPaths}
-                onOpen={onOpenLocation}
-              />
+              <button
+                type="button"
+                className={styles.location}
+                disabled={!changedPaths.has(file.path)}
+                onClick={() => {
+                  const range = file.ranges[0] ?? file.beforeRanges[0];
+                  onOpenLocation({
+                    path: file.path,
+                    line: range?.startLine ?? 1,
+                    ...(range ? { endLine: range.endLine } : {}),
+                    side: file.ranges.length || !file.beforeRanges.length ? 'modified' : 'original',
+                  });
+                }}
+              >
+                {file.path}
+              </button>
               <StructuredText className={styles.reason} text={file.reason} />
             </li>
           ))}
@@ -613,7 +659,7 @@ export function ReviewMapView({
                 <h4 className={styles.itemTitle}>
                   <InlineText text={change.title} />
                 </h4>
-                {change.location && (
+                {change.location && !change.afterLocation && (
                   <div className={styles.references}>{link(change.location)}</div>
                 )}
                 <dl className={styles.beforeAfter}>
@@ -622,6 +668,7 @@ export function ReviewMapView({
                       <dt>{t('Before')}</dt>
                       <dd>
                         <StructuredText text={change.before} />
+                        {link(change.beforeLocation)}
                       </dd>
                     </>
                   )}
@@ -630,6 +677,7 @@ export function ReviewMapView({
                       <dt>{t('Now')}</dt>
                       <dd>
                         <StructuredText text={change.after} />
+                        {link(change.afterLocation)}
                       </dd>
                     </>
                   )}
@@ -730,7 +778,12 @@ export function ReviewMapView({
           <ProgressiveList ordered limit={5}>
             {review.readingOrder.map((item) => (
               <li key={item.path}>
-                {link({ path: item.path, line: 1, verified: true })}
+                {link({
+                  path: item.path,
+                  line: 1,
+                  verified: changedPaths.has(item.path),
+                  ...(item.side ? { side: item.side } : {}),
+                })}
                 <StructuredText className={styles.reason} text={item.reason} />
               </li>
             ))}
@@ -958,7 +1011,8 @@ function ArchitectureView({
           if (diagramKind === 'sequence') return;
           const index = nodeIndexFromElementId(elementId);
           const location = index === undefined ? undefined : displayed.nodes[index]?.location;
-          if (location && changedPaths.has(location.path)) onOpenLocation(location);
+          if (location?.verified === true && changedPaths.has(location.path))
+            onOpenLocation(location);
         }}
       />
       <details className={styles.mapDetails}>
@@ -1084,7 +1138,12 @@ interface LocationLinkProps {
 }
 function LocationLink({ location, changedPaths, onOpen }: LocationLinkProps) {
   const t = useT();
-  const text = location.line > 1 ? `${location.path}:${location.line}` : location.path;
+  const text =
+    location.endLine !== undefined
+      ? `${location.path}:${location.line}–${location.endLine}`
+      : location.line > 1
+        ? `${location.path}:${location.line}`
+        : location.path;
   const unverified = location.verified === false && (
     <span
       className={styles.unverified}
@@ -1094,7 +1153,7 @@ function LocationLink({ location, changedPaths, onOpen }: LocationLinkProps) {
       {t(' unverified')}
     </span>
   );
-  if (!changedPaths.has(location.path)) {
+  if (location.verified !== true || !changedPaths.has(location.path)) {
     return (
       <span className={styles.location} title={t('This file is not changed in this pull request.')}>
         {text}

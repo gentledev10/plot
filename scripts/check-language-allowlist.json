@@ -553,6 +553,11 @@
   "src/shared/translations.ts": {
     "reason": "Korean application translation catalog.",
     "lines": [
+      { "line": 4, "sha256": "510a02688395e1a91f996f7e99acd9a7bb7670768e8f8ab2e9fba558a326b85c" },
+      { "line": 5, "sha256": "8ccd128f862bd0c1bb0f8eeec918407e5efc21e699d6d7441cfd4be1399f0d30" },
+      { "line": 6, "sha256": "24330d25d58161e33e13b2afa4fdd3739bd75e5f0538aab0e593cf01fc0e1bff" },
+      { "line": 7, "sha256": "3c6c06d8c1253fd33c6b3a728e8bd2092906f067f29679609ec67defeebaaf64" },
+      { "line": 9, "sha256": "6546e2dd8bd6160feb37fb32b358bf9b0f4f9c4f1e5fae8c8d9cc0088cd76b90" },
       {
         "line": 4,
         "sha256": "f8da518c1592d15f91bbdb1409e791a0396a14850dd28f2f7d43d2a7c3ffeaee"

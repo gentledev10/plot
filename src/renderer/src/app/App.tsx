@@ -161,6 +161,8 @@ export function App() {
     setReveal({
       path: location.path,
       line: location.line,
+      endLine: location.endLine,
+      side: location.side,
       key: Date.now(),
     });
   }

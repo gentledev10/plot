@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { AiProviderId } from '@shared/ai';
@@ -8,6 +7,7 @@ import type { PullRequestRef } from '@shared/github';
 import type { PlotApi } from '@shared/ipc';
 import { type Language, promptLanguage } from '@shared/language';
 import { pullRequestKey } from '@shared/pull-request-ref';
+import type { ReviewMap } from '@shared/review';
 import {
   defaultReviewPlan,
   parseReviewPlan,
@@ -68,6 +68,54 @@ export function createReviewService({
   const jobs = new Map<string, Job>();
   const currentLanguage = typeof language === 'function' ? language : async () => language;
 
+  async function headCounts(ref: PullRequestRef, review: ReviewMap, head: string) {
+    const counts = new Map<string, number | undefined>();
+    verifyLocations(review, (path) => {
+      counts.set(path, undefined);
+      return undefined;
+    });
+    for (const path of counts.keys()) {
+      try {
+        const blob = await repositories.readBlob(ref, `${head}:${path}`, 4 * 1024 * 1024);
+        if (blob?.kind === 'text') counts.set(path, countLines(blob.text));
+      } catch {
+        /* Unavailable source is not evidence. */
+      }
+    }
+    return counts;
+  }
+
+  async function baselineCounts(
+    ref: PullRequestRef,
+    review: ReviewMap,
+    files: readonly ChangedFile[],
+  ) {
+    const counts = new Map<string, number>();
+    const paths = new Set([
+      ...review.changes.flatMap((change) =>
+        change.beforeLocation ? [change.beforeLocation.path] : [],
+      ),
+      ...(review.units?.flatMap((unit) =>
+        unit.files.filter((file) => file.beforeRanges.length).map((file) => file.path),
+      ) ?? []),
+    ]);
+    for (const file of files) {
+      if (
+        !file.oldBlob ||
+        file.kind !== 'file' ||
+        (!paths.has(file.path) && !paths.has(file.previousPath ?? file.path))
+      )
+        continue;
+      try {
+        const blob = await repositories.readBlob(ref, file.oldBlob, 4 * 1024 * 1024);
+        if (blob?.kind === 'text') counts.set(file.path, countLines(blob.text));
+      } catch {
+        /* Unavailable source is not evidence. */
+      }
+    }
+    return counts;
+  }
+
   async function execute(
     ref: PullRequestRef,
     key: string,
@@ -118,7 +166,6 @@ export function createReviewService({
       );
       const repositoryFiles = await repositories.listFiles(ref, pull.head.sha);
       await writeFile(join(contextDir, CONTEXT_FILES.files), repositoryFiles.join('\n'));
-      const contextLines = new Map<string, number>();
       if (
         reviewPlan.steps.some(
           (step) =>
@@ -132,7 +179,6 @@ export function createReviewService({
           (path, limit) => repositories.readBlob(ref, `${pull.head.sha}:${path}`, limit),
           checkpoint,
         );
-        for (const file of context.files) contextLines.set(file.path, file.text.split('\n').length);
         await writeFile(join(contextDir, CONTEXT_FILES.architecture), JSON.stringify(context));
       }
       await writeFile(
@@ -177,7 +223,8 @@ export function createReviewService({
           customIds.has(section.id),
         );
       const kinds = new Set(reviewPlan.steps.map((step) => step.kind));
-      const checkedOutLines = lineCounter(repoDir);
+      const currentCounts = await headCounts(ref, parsed, pull.head.sha);
+      const beforeCounts = await baselineCounts(ref, parsed, files);
       const review = verifyLocations(
         {
           ...parsed,
@@ -195,13 +242,20 @@ export function createReviewService({
             : {}),
           readingOrder: kinds.has('readingOrder') ? parsed.readingOrder : [],
         },
-        (path) => checkedOutLines(path) ?? contextLines.get(path),
+        (path) => currentCounts.get(path),
+        {
+          files,
+          beforeLineCount: (path) => beforeCounts.get(path),
+          changedPaths: new Set(files.map((file) => file.path)),
+        },
       );
+      checkpoint();
       await store.write(ref, {
         language,
         planKey: reviewContentKey(reviewPlan),
         review,
         head: pull.head.sha,
+        mergeBase,
         createdAt: now().toISOString(),
         provider,
         model,
@@ -240,7 +294,28 @@ export function createReviewService({
       const { client } = await connections.forHost(ref.host);
       const pull = await client.getPullRequest(ref);
       const stored = await store.read(ref, pull.head.sha, requestedLanguage);
-      return stored ? { state: 'done', ...stored } : { state: 'idle' };
+      if (!stored || stored.head !== pull.head.sha) return { state: 'idle' };
+      const mergeBase = await client.getMergeBase(ref, pull.base.sha, pull.head.sha);
+      if (stored.mergeBase && stored.mergeBase !== mergeBase) return { state: 'idle' };
+      await repositories.fetchCommits(ref, [mergeBase, pull.head.sha]);
+      const files = await repositories.diff(ref, mergeBase, pull.head.sha);
+      const parsed = linkReviewUnits(
+        parseReviewMap(stored.review),
+        new Set(files.map((file) => file.path)),
+      );
+      const counts = await headCounts(ref, parsed, pull.head.sha);
+      const beforeCounts = stored.mergeBase
+        ? await baselineCounts(ref, parsed, files)
+        : new Map<string, number>();
+      return {
+        state: 'done',
+        ...stored,
+        review: verifyLocations(parsed, (path) => counts.get(path), {
+          files,
+          beforeLineCount: (path) => beforeCounts.get(path),
+          changedPaths: new Set(files.map((file) => file.path)),
+        }),
+      };
     },
 
     async startReview(ref) {
@@ -294,17 +369,6 @@ export function directoriesOf(files: readonly ChangedFile[]): string[] {
   return [...directories].sort();
 }
 
-function lineCounter(repoDir: string) {
-  const counts = new Map<string, number | undefined>();
-  return (path: string) => {
-    if (!counts.has(path)) {
-      try {
-        const text = readFileSync(join(repoDir, path), 'utf8');
-        counts.set(path, text === '' ? 0 : text.split('\n').length - (text.endsWith('\n') ? 1 : 0));
-      } catch {
-        counts.set(path, undefined);
-      }
-    }
-    return counts.get(path);
-  };
+function countLines(text: string) {
+  return text === '' ? 0 : text.split('\n').length - (text.endsWith('\n') ? 1 : 0);
 }

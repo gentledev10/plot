@@ -101,6 +101,17 @@ const visualGraphSchema = {
 
 // Strict enough for OpenAI structured outputs, which Codex uses: every property is required,
 // optional values are nullable, and no object accepts properties it does not list.
+const optionalRangeLocation = {
+  anyOf: [
+    {
+      type: 'object',
+      properties: { path: text, line: { type: 'integer' }, endLine: { type: 'integer' } },
+      required: ['path', 'line', 'endLine'],
+      additionalProperties: false,
+    },
+    { type: 'null' },
+  ],
+} as const;
 export const REVIEW_SCHEMA = {
   type: 'object',
   properties: {
@@ -111,8 +122,15 @@ export const REVIEW_SCHEMA = {
       type: 'array',
       items: {
         type: 'object',
-        properties: { title: text, before: text, after: text, location: optionalLocation },
-        required: ['title', 'before', 'after', 'location'],
+        properties: {
+          title: text,
+          before: text,
+          after: text,
+          location: optionalLocation,
+          beforeLocation: optionalRangeLocation,
+          afterLocation: optionalRangeLocation,
+        },
+        required: ['title', 'before', 'after', 'location', 'beforeLocation', 'afterLocation'],
         additionalProperties: false,
       },
     },
@@ -389,9 +407,37 @@ function toKeyChange(item: Json): KeyChange | undefined {
       title: clip(item.title, LIMITS.label),
       before: clip(item.before, LIMITS.text),
       after: clip(item.after, LIMITS.text),
+      ...rangeLocation(item.beforeLocation, 'original', 'beforeLocation'),
+      ...rangeLocation(item.afterLocation, 'modified', 'afterLocation'),
     },
     item.location,
   );
+}
+
+function rangeLocation(
+  value: unknown,
+  side: 'original' | 'modified',
+  key: 'beforeLocation' | 'afterLocation',
+): Partial<KeyChange> {
+  const location = withLocation({}, value).location;
+  if (
+    !location ||
+    !isObject(value) ||
+    !Number.isInteger(value.endLine) ||
+    Number(value.endLine) < location.line ||
+    Number(value.endLine) > 1_000_000
+  )
+    return {};
+  const sourcePath = side === 'original' ? filePath(value.sourcePath) : undefined;
+  if (side === 'original' && value.sourcePath !== undefined && !sourcePath) return {};
+  return {
+    [key]: {
+      ...location,
+      ...(sourcePath ? { sourcePath } : {}),
+      endLine: Number(value.endLine),
+      side,
+    },
+  };
 }
 
 function toReadingStep(item: Json): ReadingStep | undefined {
@@ -502,7 +548,10 @@ function withLocation<T extends object>(
   if (!path || typeof line !== 'number' || !Number.isInteger(line) || line < 1) {
     return target;
   }
-  return { ...target, location: { path, line } };
+  return {
+    ...target,
+    location: { path, line, ...(value.verified === false ? { verified: false } : {}) },
+  };
 }
 
 function filePath(value: unknown): string | undefined {

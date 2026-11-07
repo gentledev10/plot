@@ -114,6 +114,93 @@ function setup(statuses: ReviewStatus[], overrides = {}) {
 }
 
 describe('ReviewPanel', () => {
+  it('withholds baseline evidence if head matches but merge base differs', async () => {
+    setup([{ ...done, mergeBase: 'other-baseline' }]);
+    expect(
+      await screen.findByText(
+        'This overview belongs to a different revision. Generate again to review the current changes.',
+      ),
+    ).toBeVisible();
+    expect(screen.queryByText('Greets users by name.')).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Your question' })).not.toBeInTheDocument();
+  });
+  it('puts side-specific range links beside the existing Before and Now prose', async () => {
+    const before = {
+      path: 'src/app.ts',
+      line: 2,
+      endLine: 4,
+      side: 'original' as const,
+      verified: true,
+    };
+    const after = {
+      path: 'src/app.ts',
+      line: 6,
+      endLine: 8,
+      side: 'modified' as const,
+      verified: true,
+    };
+    const { onOpenLocation } = setup([
+      {
+        ...done,
+        review: {
+          ...review,
+          changes: [
+            {
+              title: 'Scoped',
+              before: 'Was old.',
+              after: 'Is new.',
+              beforeLocation: before,
+              afterLocation: after,
+            },
+          ],
+        },
+      },
+    ]);
+    const card = (await screen.findByText('Scoped')).closest('li') as HTMLElement;
+    await userEvent.click(within(card).getByRole('button', { name: 'src/app.ts:2–4' }));
+    expect(onOpenLocation).toHaveBeenLastCalledWith(before);
+    await userEvent.click(within(card).getByRole('button', { name: 'src/app.ts:6–8' }));
+    expect(onOpenLocation).toHaveBeenLastCalledWith(after);
+    expect(within(card).getByText('Before').nextSibling).toHaveTextContent('src/app.ts:2–4');
+    expect(within(card).getByText('Now').nextSibling).toHaveTextContent('src/app.ts:6–8');
+  });
+  it('withholds an overview and its actions when the diff revision differs', async () => {
+    setup([{ ...done, head: 'old-head' }]);
+    expect(
+      await screen.findByText(
+        'This overview belongs to a different revision. Generate again to review the current changes.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Greets users by name.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Ask about this change')).not.toBeInTheDocument();
+  });
+  it('never makes invalid or unchecked citations navigable', async () => {
+    setup([
+      {
+        ...done,
+        review: {
+          ...review,
+          changes: [
+            {
+              title: 'Invalid',
+              before: 'Old',
+              after: 'New',
+              location: { path: 'src/app.ts', line: 99, verified: false },
+            },
+            {
+              title: 'Unchecked',
+              before: 'Old',
+              after: 'New',
+              location: { path: 'src/app.ts', line: 98 },
+            },
+          ],
+        },
+      },
+    ]);
+    await screen.findByText('Invalid');
+    expect(screen.queryByRole('button', { name: 'src/app.ts:99' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'src/app.ts:98' })).not.toBeInTheDocument();
+  });
   it('keeps map scope and evidence available on demand and can enlarge the map', async () => {
     const enlarge = vi.fn();
     renderWithApi(

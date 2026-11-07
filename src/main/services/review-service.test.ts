@@ -90,7 +90,7 @@ function setup(
   const repositories: RepositoryCache = {
     fetchCommits: vi.fn().mockResolvedValue(undefined),
     diff: vi.fn().mockResolvedValue([changed]),
-    readBlob: vi.fn(),
+    readBlob: vi.fn().mockResolvedValue({ kind: 'text', text: 'line 1\nline 2\nline 3\n' }),
     unifiedDiff: vi.fn().mockResolvedValue('diff --git a/src/app.ts b/src/app.ts\n'),
     listFiles: vi.fn().mockResolvedValue(['README.md', 'src/app.ts']),
     checkoutDirectories: vi.fn(async (_repo, _commit, _directories, target: string) => {
@@ -127,6 +127,127 @@ function setup(
 }
 
 describe('createReviewService', () => {
+  it('does not cache a result cancelled while exact source verification is pending', async () => {
+    const blob = deferred<{ kind: 'text'; text: string }>();
+    const { service, repositories, store, settled, agent } = setup(async () => ({
+      output: reviewOutput,
+    }));
+    const verificationStarted = vi.fn();
+    vi.mocked(repositories.readBlob).mockImplementation(async () => {
+      if (!vi.mocked(agent.run).mock.calls.length) return { kind: 'text', text: 'context\n' };
+      verificationStarted();
+      return blob.promise;
+    });
+    await service.startReview(ref);
+    await vi.waitFor(() => expect(verificationStarted).toHaveBeenCalled());
+    await service.cancelReview(ref);
+    blob.resolve({ kind: 'text', text: 'one\ntwo\n' });
+    await settled();
+    expect(store.write).not.toHaveBeenCalled();
+  });
+  it('keeps legacy overviews readable without claiming unknown baseline evidence', async () => {
+    const { service, store } = setup(async () => ({ output: reviewOutput }));
+    vi.mocked(store.read).mockResolvedValue({
+      head: HEAD,
+      createdAt: '2026-10-31',
+      review: {
+        ...reviewOutput,
+        changes: [
+          {
+            title: 'Legacy reference',
+            before: 'Old',
+            after: 'New',
+            location: { path: changed.path, line: 2 },
+            beforeLocation: {
+              path: changed.path,
+              line: 1,
+              endLine: 1,
+              side: 'original',
+              verified: true,
+            },
+          },
+        ],
+      },
+    });
+    const status = await service.getReviewStatus(ref);
+    expect(status.state).toBe('done');
+    if (status.state !== 'done') throw new Error('Expected legacy review');
+    expect(status.review.changes[0]?.location?.verified).toBe(true);
+    expect(status.review.changes[0]?.beforeLocation?.verified).toBe(false);
+  });
+  it('rejects a cached overview from a different baseline even when head is unchanged', async () => {
+    const { service, store } = setup(async () => ({ output: reviewOutput }));
+    vi.mocked(store.read).mockResolvedValue({
+      head: HEAD,
+      mergeBase: 'old-base',
+      createdAt: '2026-10-31',
+      review: reviewOutput,
+    });
+    expect(await service.getReviewStatus(ref)).toEqual({ state: 'idle' });
+  });
+  it('verifies generation against exact head blobs rather than mutable checkout contents', async () => {
+    const { service, repositories, store, settled } = setup(async () => ({ output: reviewOutput }));
+    vi.mocked(repositories.readBlob).mockResolvedValue({ kind: 'text', text: 'only one line\n' });
+    await service.startReview(ref);
+    await settled();
+    expect(vi.mocked(store.write).mock.calls[0]?.[1].review.changes[0]?.location?.verified).toBe(
+      false,
+    );
+  });
+  it('checks before citations against baseline blobs on generation and cache reuse', async () => {
+    const output = {
+      ...reviewOutput,
+      changes: [
+        {
+          title: 'Before',
+          before: 'Old',
+          after: 'New',
+          beforeLocation: { path: 'src/app.ts', line: 1, endLine: 1 },
+          afterLocation: { path: 'src/app.ts', line: 1, endLine: 3 },
+        },
+      ],
+    };
+    const { service, repositories, settled, store } = setup(async () => ({ output }));
+    vi.mocked(repositories.readBlob).mockImplementation(async (_ref, blob) => ({
+      kind: 'text',
+      text: blob.startsWith(MERGE_BASE) || blob === changed.oldBlob ? 'old\n' : 'one\ntwo\nthree\n',
+    }));
+    await service.startReview(ref);
+    await settled();
+    const saved = vi.mocked(store.write).mock.calls[0]?.[1];
+    expect(saved?.review.changes[0]?.beforeLocation?.verified).toBe(true);
+    expect(saved?.review.changes[0]?.afterLocation?.verified).toBe(true);
+    const cached = await service.getReviewStatus(ref);
+    expect(cached.state === 'done' && cached.review.changes[0]?.beforeLocation?.verified).toBe(
+      true,
+    );
+  });
+  it('revalidates cached citations and reading paths against exact Git snapshots', async () => {
+    const { service, repositories, store } = setup(async () => ({ output: reviewOutput }));
+    vi.mocked(store.read).mockResolvedValue({
+      head: HEAD,
+      createdAt: '2026-10-31',
+      language: 'ko',
+      review: {
+        ...reviewOutput,
+        changes: [
+          {
+            title: 'Untrusted',
+            before: 'Old',
+            after: 'New',
+            location: { path: 'src/app.ts', line: 90, verified: true },
+          },
+        ],
+        readingOrder: [{ path: 'fake.ts', reason: 'Invented' }],
+      },
+    });
+    vi.mocked(repositories.readBlob).mockResolvedValue({ kind: 'text', text: 'one\ntwo\n' });
+    const status = await service.getReviewStatus(ref);
+    expect(status.state).toBe('done');
+    if (status.state !== 'done') throw new Error('Expected cached review');
+    expect(status.review.changes[0]?.location?.verified).toBe(false);
+    expect(status.review.readingOrder).toEqual([]);
+  });
   it.each<ReviewPlan>([
     { steps: [] },
     {

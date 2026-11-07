@@ -126,7 +126,14 @@ describe('semantic reading workspace', () => {
       expect(
         screen.queryByRole('region', { name: 'Retry temporary failures' }),
       ).not.toBeInTheDocument();
-      expect(screen.getByRole('heading', { name: 'At a glance' })).toBeVisible();
+      expect(
+        screen.getByText(
+          'This overview belongs to a different revision. Generate again to review the current changes.',
+        ),
+      ).toBeVisible();
+      expect(screen.queryByRole('heading', { name: 'At a glance' })).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Whole PR' }));
+      expect(screen.queryByRole('button', { name: 'Whole PR' })).not.toBeInTheDocument();
     },
   );
 

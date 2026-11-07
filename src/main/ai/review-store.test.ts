@@ -34,6 +34,17 @@ afterEach(async () => {
 });
 
 describe('createFileReviewStore', () => {
+  it('does not lose an explicitly unverified citation on a cache round trip', async () => {
+    const store = createFileReviewStore(root);
+    const change = {
+      title: 'Missing',
+      before: 'Old',
+      after: 'New',
+      location: { path: 'gone.ts', line: 99, verified: false },
+    };
+    await store.write(ref, { ...stored, review: { ...stored.review, changes: [change] } });
+    expect((await store.read(ref, head))?.review.changes[0]?.location?.verified).toBe(false);
+  });
   it('retains interactive programs and typed failure cases when a saved review is reopened', async () => {
     const store = createFileReviewStore(root);
     const simulation = shippingSimulation();
