@@ -111,7 +111,7 @@ Read [AI setup and data access](docs/GUIDE.md#ai-overviews-and-your-code) and th
 | Local work     | Git repositories, selected commits, and uncommitted files                           |
 | AI overview    | Pull requests and explicitly selected local changes                                 |
 | PR follow-up   | Scoped code questions and two-pass AI code review for possible bugs                 |
-| PR execution   | Supported functions and Node.js tests in isolated before-and-after snapshots         |
+| PR execution   | Supported functions and Node.js tests in isolated before-and-after snapshots        |
 | Review actions | Read and understand changes; comments, approvals and merging stay on GitHub         |
 | Languages      | English and Korean; the overview language can be selected separately                |
 | Appearance     | Light, Dark and Darcula, code fonts, colors and resizable panels                    |
