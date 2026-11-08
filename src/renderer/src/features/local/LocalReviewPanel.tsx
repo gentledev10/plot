@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useApi } from '../../app/providers';
 import { StatusMessage } from '../../components/StatusMessage';
 import { useAiSettings } from '../ai/queries';
+import { useCommand } from '../keymap/KeymapProvider';
 import { useLanguage, useT } from '../language/LanguageProvider';
 import { ReviewMapView } from '../review/ReviewPanel';
 import styles from '../review/ReviewPanel.module.css';
@@ -60,6 +61,14 @@ export function LocalReviewPanel({
   });
   const done = !status.error && status.data?.state === 'done' ? status.data : undefined;
   const running = status.data?.state === 'running' ? status.data : undefined;
+  const canGenerate =
+    !start.isPending &&
+    !status.isPending &&
+    !status.isError &&
+    !running &&
+    files.length > 0 &&
+    plan.steps.length > 0;
+  useCommand('review.generate', () => start.mutate(), canGenerate);
   return (
     <aside className={styles.panel} aria-label={t('AI overview')} data-maximized={maximized}>
       <header className={`${styles.header} ${localStyles.header}`}>
@@ -142,12 +151,7 @@ export function LocalReviewPanel({
         <button
           type="button"
           className={styles.primary}
-          disabled={
-            start.isPending ||
-            status.data?.state === 'running' ||
-            !files.length ||
-            !plan.steps.length
-          }
+          disabled={!canGenerate}
           onClick={() => start.mutate()}
         >
           {t('Explain local changes')}

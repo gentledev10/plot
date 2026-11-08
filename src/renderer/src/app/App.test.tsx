@@ -43,6 +43,275 @@ function api() {
 }
 
 describe('App', () => {
+  it('continues related ranges from Back and Forward source visits within and across files', async () => {
+    const fake = api();
+    fake.getPullRequestDiff.mockResolvedValue({
+      ...diff,
+      files: [...diff.files, { ...diff.files[0], path: 'src/logout.ts' }],
+    });
+    renderWithApi(<App />, {
+      ...fake,
+      getReviewStatus: vi.fn().mockResolvedValue({
+        state: 'done',
+        head: diff.head,
+        createdAt: '2026-11-01T00:00:00Z',
+        review: {
+          summary: 'Fixture',
+          changes: [],
+          flows: [],
+          architecture: { nodes: [], edges: [] },
+          impacts: [],
+          readingOrder: [],
+          units: [
+            {
+              id: 'unit-one',
+              title: 'Unit one',
+              summary: 'Fixture',
+              rationale: 'Fixture',
+              rationaleEvidence: 'description',
+              files: [
+                {
+                  path: 'src/login.ts',
+                  role: 'implementation',
+                  reason: 'Fixture',
+                  ranges: [
+                    { startLine: 2, endLine: 3 },
+                    { startLine: 8, endLine: 10 },
+                  ],
+                  beforeRanges: [],
+                },
+                {
+                  path: 'src/logout.ts',
+                  role: 'implementation',
+                  reason: 'Fixture',
+                  ranges: [{ startLine: 4, endLine: 6 }],
+                  beforeRanges: [],
+                },
+              ],
+              changeTitles: [],
+              visualTitles: [],
+              simulationIds: [],
+              reviewPointTitles: [],
+            },
+          ],
+        },
+      }),
+    });
+    await userEvent.click(await screen.findByRole('button', { name: /Fix login redirect/ }));
+    await userEvent.click(await screen.findByRole('button', { name: '1. Unit one' }));
+    const ranges = screen.getByRole('navigation', { name: 'Related ranges' });
+    const next = within(ranges).getByRole('button', { name: 'Next related range' });
+    const previous = within(ranges).getByRole('button', { name: 'Previous related range' });
+    const traverse = (direction: 'back' | 'forward') =>
+      fireEvent.keyDown(document.body, {
+        key: direction === 'back' ? '[' : ']',
+        code: direction === 'back' ? 'BracketLeft' : 'BracketRight',
+        metaKey: true,
+      });
+    expect(ranges).toHaveTextContent('1 / 3');
+    expect(previous).toBeDisabled();
+    await userEvent.click(next);
+    expect(screen.getByTestId('diff-viewer')).toHaveAttribute('data-reveal-line', '8');
+    traverse('back');
+    expect(ranges).toHaveTextContent('1 / 3');
+    expect(previous).toBeDisabled();
+    expect(next).toBeEnabled();
+    traverse('forward');
+    expect(ranges).toHaveTextContent('2 / 3');
+    expect(previous).toBeEnabled();
+    await userEvent.click(next);
+    expect(screen.getByTestId('diff-viewer')).toHaveAttribute('data-path', 'src/logout.ts');
+    expect(ranges).toHaveTextContent('3 / 3');
+    expect(next).toBeDisabled();
+    traverse('back');
+    expect(ranges).toHaveTextContent('2 / 3');
+    expect(next).toBeEnabled();
+    traverse('forward');
+    expect(ranges).toHaveTextContent('3 / 3');
+    expect(next).toBeDisabled();
+    traverse('back');
+    traverse('back');
+    await userEvent.click(next);
+    expect(screen.getByTestId('diff-viewer')).toHaveAttribute('data-path', 'src/login.ts');
+    expect(screen.getByTestId('diff-viewer')).toHaveAttribute('data-reveal-line', '8');
+    expect(ranges).toHaveTextContent('2 / 3');
+    await userEvent.click(next);
+    await userEvent.click(previous);
+    expect(screen.getByTestId('diff-viewer')).toHaveAttribute('data-reveal-line', '8');
+    expect(ranges).toHaveTextContent('2 / 3');
+  });
+  it.each(['src/login.ts', 'src/logout.ts'])(
+    'reveals a committed quick-open selection from maximized AI: %s',
+    async (path) => {
+      const fake = api();
+      fake.getPullRequestDiff.mockResolvedValue({
+        ...diff,
+        files: [...diff.files, { ...diff.files[0], path: 'src/logout.ts' }],
+      });
+      const { container } = renderWithApi(<App />, fake);
+      await userEvent.click(await screen.findByRole('button', { name: /Fix login redirect/ }));
+      await screen.findByTestId('diff-viewer');
+      fireEvent.keyDown(document.body, { key: "'", code: 'Quote', shiftKey: true, metaKey: true });
+      expect(container.querySelector('main')).toHaveAttribute('hidden');
+      fireEvent.keyDown(document.body, { key: 'p', code: 'KeyP', metaKey: true });
+      const dialog = await screen.findByRole('dialog', { name: 'Changed files' });
+      await userEvent.type(within(dialog).getByRole('combobox'), path);
+      fireEvent.keyDown(within(dialog).getByRole('combobox'), { key: 'Enter' });
+      expect(screen.queryByRole('dialog', { name: 'Changed files' })).not.toBeInTheDocument();
+      expect(screen.getByTestId('diff-viewer')).toHaveAttribute('data-path', path);
+      expect(container.querySelector('main')).not.toHaveAttribute('hidden');
+    },
+  );
+  it('refreshes the open comparison from maximized AI without enabling hidden editor commands', async () => {
+    const fake = {
+      ...api(),
+      getReviewStatus: vi.fn().mockResolvedValue({
+        state: 'done',
+        head: diff.head,
+        createdAt: new Date().toISOString(),
+        review: {
+          summary: 'Saved overview.',
+          changes: [],
+          flows: [],
+          architecture: { nodes: [], edges: [] },
+          impacts: [],
+          readingOrder: [],
+        },
+      }),
+    };
+    renderWithApi(<App />, fake);
+    await userEvent.click(await screen.findByRole('button', { name: /Fix login redirect/ }));
+    await screen.findByTestId('diff-viewer');
+    await screen.findByText('Saved overview.');
+    await userEvent.click(screen.getByRole('button', { name: "Maximize (⇧⌘')" }));
+    const callsBefore = fake.getPullRequestDiff.mock.calls.length;
+    const inboxCallsBefore = fake.listInbox.mock.calls.length;
+    fake.getPullRequestDiff.mockResolvedValue({ ...diff, head: 'f'.repeat(40) });
+    const panel = screen.getByRole('complementary', { name: 'AI overview' });
+    const focus = within(panel).getByRole('button', { name: "Restore (⇧⌘')" });
+    focus.focus();
+    fireEvent.keyDown(focus, { key: 'r', code: 'KeyR', metaKey: true });
+    await vi.waitFor(() => expect(fake.getPullRequestDiff.mock.calls.length).toBe(callsBefore + 1));
+    expect(fake.listInbox).toHaveBeenCalledTimes(inboxCallsBefore);
+    expect(
+      await within(panel).findByText(
+        'This overview belongs to a different revision. Generate again to review the current changes.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('main')).not.toBeInTheDocument();
+    fireEvent.keyDown(focus, { key: 'P', code: 'KeyP', metaKey: true, shiftKey: true });
+    const dialog = await screen.findByRole('dialog', { name: 'Commands' });
+    expect(
+      within(dialog).queryByRole('option', { name: /Next difference/ }),
+    ).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('option', { name: /Next file/ })).not.toBeInTheDocument();
+  });
+  it('refuses to restore a changed uncommitted snapshot even when changed paths are identical', async () => {
+    const repository = { id: '0123456789abcdef', name: 'api', path: '/work/api' };
+    const getLocalSignature = vi.fn().mockResolvedValue('snapshot-one');
+    const { queryClient } = renderWithApi(<App />, {
+      ...api(),
+      listLocalRepositories: vi.fn().mockResolvedValue([repository]),
+      getLocalSignature,
+      getLocalDiff: vi.fn().mockResolvedValue({
+        branch: 'feature',
+        base: { name: 'HEAD', commit: 'f'.repeat(40) },
+        files: [
+          { ...diff.files[0], newBlob: null },
+          { ...diff.files[0], path: 'src/logout.ts', newBlob: null },
+        ],
+      }),
+      readLocalBlob: vi.fn().mockResolvedValue({ kind: 'text', text: 'old' }),
+      readLocalFile: vi.fn().mockResolvedValue({ kind: 'text', text: 'working snapshot' }),
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Local changes' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^api/ }));
+    await screen.findByTestId('diff-viewer');
+    await userEvent.click(screen.getByRole('treeitem', { name: /logout\.ts/ }));
+    getLocalSignature.mockResolvedValue('snapshot-two');
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: ['local-signature'] });
+    });
+    fireEvent.keyDown(document.body, { key: '[', code: 'BracketLeft', metaKey: true });
+    expect(
+      await screen.findByText(
+        'This visited comparison is no longer available. Choose a file to read the current changes.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('diff-viewer')).not.toBeInTheDocument();
+    fireEvent.keyDown(document.body, { key: 'F7' });
+    fireEvent.keyDown(document.body, { key: 'F7' });
+    expect(screen.queryByTestId('diff-viewer')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('treeitem', { name: /login\.ts/ }));
+    expect(await screen.findByTestId('diff-viewer')).toHaveAttribute('data-path', 'src/login.ts');
+  });
+  it('opens application command search with eligible actions and customized bindings', async () => {
+    initializePreferences({ keymap: { 'view.toggleReview': ['Meta+9'] } }, () => {});
+    const fake = api();
+    renderWithApi(<App />, fake);
+    fireEvent.keyDown(document.body, { key: 'P', code: 'KeyP', metaKey: true, shiftKey: true });
+    const dialog = await screen.findByRole('dialog', { name: 'Commands' });
+    expect(within(dialog).getByRole('combobox', { name: 'Search commands' })).toHaveFocus();
+    expect(
+      within(dialog).getByRole('option', { name: /Open a local repository/ }),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole('option', { name: /Show or hide the AI overview/ }),
+    ).toHaveTextContent('⌘9');
+    expect(
+      within(dialog).queryByRole('option', { name: /Next difference/ }),
+    ).not.toBeInTheDocument();
+    fireEvent.keyDown(within(dialog).getByRole('combobox'), { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Commands' })).not.toBeInTheDocument();
+  });
+  it('quick opens only changed full paths and cancels without changing the source', async () => {
+    const fake = api();
+    fake.getPullRequestDiff.mockResolvedValue({
+      ...diff,
+      files: [...diff.files, { ...diff.files[0], path: 'other/login.ts' }],
+    });
+    renderWithApi(<App />, fake);
+    await userEvent.click(await screen.findByRole('button', { name: /Fix login redirect/ }));
+    await screen.findByTestId('diff-viewer');
+    fireEvent.keyDown(document.body, { key: 'p', code: 'KeyP', metaKey: true });
+    const dialog = await screen.findByRole('dialog', { name: 'Changed files' });
+    expect(within(dialog).getByRole('option', { name: 'src/login.ts' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('option', { name: 'other/login.ts' })).toBeInTheDocument();
+    await userEvent.type(within(dialog).getByRole('combobox'), 'src/');
+    fireEvent.keyDown(within(dialog).getByRole('combobox'), { key: 'Escape' });
+    expect(screen.getByTestId('diff-viewer')).toHaveAttribute('data-path', 'other/login.ts');
+  });
+  it('traverses visited files rather than leaving the review and truncates forward jumps', async () => {
+    const fake = api();
+    fake.getPullRequestDiff.mockResolvedValue({
+      ...diff,
+      files: [
+        ...diff.files,
+        { ...diff.files[0], path: 'src/logout.ts' },
+        { ...diff.files[0], path: 'src/session.ts' },
+      ],
+    });
+    renderWithApi(<App />, fake);
+    await userEvent.click(await screen.findByRole('button', { name: /Fix login redirect/ }));
+    await screen.findByTestId('diff-viewer');
+    await userEvent.click(await screen.findByRole('treeitem', { name: /logout\.ts/ }));
+    expect(await screen.findByTestId('diff-viewer')).toHaveAttribute('data-path', 'src/logout.ts');
+    fireEvent.keyDown(document.body, { code: 'BracketLeft', key: '[', metaKey: true });
+    await vi.waitFor(() =>
+      expect(screen.getByTestId('diff-viewer')).toHaveAttribute('data-path', 'src/login.ts'),
+    );
+    fireEvent.keyDown(document.body, { code: 'BracketRight', key: ']', metaKey: true });
+    await vi.waitFor(() =>
+      expect(screen.getByTestId('diff-viewer')).toHaveAttribute('data-path', 'src/logout.ts'),
+    );
+    fireEvent.keyDown(document.body, { code: 'BracketLeft', key: '[', metaKey: true });
+    await vi.waitFor(() =>
+      expect(screen.getByTestId('diff-viewer')).toHaveAttribute('data-path', 'src/login.ts'),
+    );
+    await userEvent.click(screen.getByRole('treeitem', { name: /session\.ts/ }));
+    fireEvent.keyDown(document.body, { code: 'BracketRight', key: ']', metaKey: true });
+    expect(screen.getByTestId('diff-viewer')).toHaveAttribute('data-path', 'src/session.ts');
+  });
   it.each(['original', 'modified'] as const)(
     'carries %s citation ranges into the diff editor',
     async (side) => {
@@ -609,7 +878,13 @@ describe('App', () => {
     expect(await screen.findByRole('complementary', { name: 'acme/api' })).toBeVisible();
 
     fireEvent.keyDown(document.body, { key: '[', code: 'BracketLeft', metaKey: true });
+    expect(screen.getByRole('complementary', { name: 'Changed files' })).toBeVisible();
+    fireEvent.keyDown(document.body, { key: ']', code: 'BracketRight', metaKey: true });
+    const returned = await screen.findByRole('complementary', { name: 'acme/api' });
+    await userEvent.click(within(returned).getByRole('button', { name: 'Back to pull requests' }));
     expect(screen.getByRole('complementary', { name: 'Pull requests' })).toBeVisible();
+    fireEvent.keyDown(document.body, { key: '[', code: 'BracketLeft', metaKey: true });
+    expect(screen.getByRole('complementary', { name: 'acme/api' })).toBeVisible();
   });
 
   it('opens the pull request of a local folder in the pull requests window', async () => {

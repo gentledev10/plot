@@ -32,6 +32,14 @@ async function record(title: string, init: KeyboardEventInit) {
 }
 
 describe('KeymapSettings', () => {
+  it('does not cancel a shortcut recorder during composition', async () => {
+    setup();
+    await record('Next difference', { key: 'Escape', code: 'Escape', isComposing: true });
+    expect(
+      screen.getByRole('button', { name: 'Press the new shortcut for Next difference' }),
+    ).toBeInTheDocument();
+    expect(stored()).toEqual({});
+  });
   it('lists every command with its default shortcuts', () => {
     setup();
     expect(row('Next difference').getByText('F7')).toBeInTheDocument();

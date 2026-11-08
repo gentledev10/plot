@@ -1,5 +1,6 @@
 import type { ReviewCodeSelection, ReviewUnitFile } from '@shared/review-unit';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocationBridge } from '../../app/location-history';
 import { StatusMessage } from '../../components/StatusMessage';
 import { usePreference } from '../../lib/preferences';
 import { buildFileTree, filesInTreeOrder } from '../files/file-tree';
@@ -35,6 +36,7 @@ interface DiffWorkspaceProps extends WorkspaceSelection {
   scopeTitle?: string;
   showScopeExit?: boolean;
   onAskCode?(selection: ReviewCodeSelection): void;
+  comparisonStamp?: string;
 }
 const DEFAULT_SETTINGS: DiffSettings = {
   collapseUnchanged: true,
@@ -61,8 +63,10 @@ export function DiffWorkspace({
   scopeTitle,
   showScopeExit = true,
   onAskCode,
+  comparisonStamp,
 }: DiffWorkspaceProps) {
   const t = useT();
+  const location = useLocationBridge();
   const diff = useTargetDiff(target);
   const files = useMemo(() => {
     const all = diff.data ? filesInTreeOrder(buildFileTree(diff.data.files)) : [];
@@ -162,6 +166,7 @@ export function DiffWorkspace({
     const index = rangeIndex + offset;
     const range = related[index];
     if (!range) return;
+    location.beforeJump();
     setJump(undefined);
     setRangeCursor({ scopeKey, index, key: ++rangeSequence.current });
     onSelectPath(range.path);
@@ -190,6 +195,45 @@ export function DiffWorkspace({
   }, [current?.path, activeReveal?.key, activeReveal?.side, settings, setSettings]);
   const [fileState, setFileState] = useState<FileState>({});
   const viewer = useRef<DiffViewerHandle>(null);
+  const comparison = JSON.stringify({ diff: diff.data, stamp: comparisonStamp, scopeKey });
+  const restoredRangeKey = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    const restore = location.restore;
+    if (
+      !restore ||
+      restore.key === restoredRangeKey.current ||
+      restore.comparison !== comparison ||
+      restore.path !== current?.path
+    )
+      return;
+    restoredRangeKey.current = restore.key;
+    const index = related.findIndex(
+      (range) =>
+        restore.related?.scopeKey === scopeKey &&
+        range.path === restore.path &&
+        range.side === restore.related?.side &&
+        range.line === restore.related?.line &&
+        range.endLine === restore.related?.endLine,
+    );
+    setRangeCursor(index < 0 ? undefined : { scopeKey, index, key: ++rangeSequence.current });
+    setJump(undefined);
+  }, [location.restore, comparison, current?.path, related, scopeKey]);
+  const available =
+    !diff.isError &&
+    !!diff.data &&
+    (!location.restore || location.restore.comparison === comparison) &&
+    (!location.restore || files.some((file) => file.path === location.restore?.path));
+  location.reader.current = () =>
+    location.restore && location.restore.comparison !== comparison
+      ? location.restore
+      : current
+        ? {
+            path: current.path,
+            comparison,
+            ...viewer.current?.capture?.(),
+            related: related[rangeIndex] ? { ...related[rangeIndex], scopeKey } : undefined,
+          }
+        : undefined;
   const nextShortcut = useShortcutLabel('diff.nextDifference');
   const previousShortcut = useShortcutLabel('diff.previousDifference');
   const state =
@@ -222,6 +266,7 @@ export function DiffWorkspace({
     );
   }
   function openFile(path: string, at: 'first' | 'last') {
+    location.beforeJump();
     setJump({
       path,
       at,
@@ -235,6 +280,7 @@ export function DiffWorkspace({
     if (!current) {
       return;
     }
+    const prior = location.reader.current?.();
     const outcome = decideNavigation({
       direction,
       moved: viewer.current?.goToChange(direction),
@@ -242,13 +288,18 @@ export function DiffWorkspace({
       neighbor: adjacentFile(files, current.path, direction),
     });
     switch (outcome.kind) {
-      case 'moved':
+      case 'moved': {
+        const capture = location.reader.current;
+        location.reader.current = () => prior;
+        location.beforeJump();
+        location.reader.current = capture;
         update({
           position: outcome.position,
           armed: undefined,
           hint: undefined,
         });
         break;
+      }
       case 'armed': {
         const shortcut = direction === 'next' ? nextShortcut : previousShortcut;
         update({
@@ -286,14 +337,17 @@ export function DiffWorkspace({
       [key]: !settings[key],
     });
   }
-  useCommand('diff.nextDifference', () => navigate('next'));
-  useCommand('diff.previousDifference', () => navigate('previous'));
-  useCommand('diff.nextFile', () => switchFile('next'));
-  useCommand('diff.previousFile', () => switchFile('previous'));
-  useCommand('diff.toggleSideBySide', () => toggleSetting('sideBySide'));
-  useCommand('diff.toggleCollapseUnchanged', () => toggleSetting('collapseUnchanged'));
-  useCommand('diff.toggleIgnoreWhitespace', () => toggleSetting('ignoreWhitespace'));
+  useCommand('diff.nextDifference', () => navigate('next'), available);
+  useCommand('diff.previousDifference', () => navigate('previous'), available);
+  useCommand('diff.nextFile', () => switchFile('next'), available);
+  useCommand('diff.previousFile', () => switchFile('previous'), available);
+  useCommand('diff.toggleSideBySide', () => toggleSetting('sideBySide'), available);
+  useCommand('diff.toggleCollapseUnchanged', () => toggleSetting('collapseUnchanged'), available);
+  useCommand('diff.toggleIgnoreWhitespace', () => toggleSetting('ignoreWhitespace'), available);
   useCommand('navigation.refresh', onRefresh);
+  useCommand('review.nextRelatedRange', () => navigateRelated(1), rangeIndex < related.length - 1);
+  useCommand('review.previousRelatedRange', () => navigateRelated(-1), rangeIndex > 0);
+  useCommand('review.viewAll', () => onExitScope?.(), !!onExitScope);
   return (
     <section className={styles.workspace}>
       {header}
@@ -324,6 +378,18 @@ export function DiffWorkspace({
         </StatusMessage>
       );
     }
+    if (location.restore && location.restore.comparison !== comparison)
+      return (
+        <StatusMessage tone="error">
+          {t(
+            'This visited comparison is no longer available. Choose a file to read the current changes.',
+          )}
+        </StatusMessage>
+      );
+    if (location.restore && !files.some((file) => file.path === location.restore?.path))
+      return (
+        <StatusMessage tone="error">{t('This visited file is no longer available.')}</StatusMessage>
+      );
     if (!current) {
       return (
         <StatusMessage>
@@ -397,8 +463,15 @@ export function DiffWorkspace({
           target={target}
           file={current}
           settings={settings}
-          initialChange={activeReveal ? undefined : jump?.path === current.path ? jump.at : 'first'}
-          revealLine={activeReveal}
+          initialChange={
+            location.restore || activeReveal
+              ? undefined
+              : jump?.path === current.path
+                ? jump.at
+                : 'first'
+          }
+          revealLine={location.restore ? undefined : activeReveal}
+          restore={location.restore}
           focusRanges={
             focused ? { original: focused.beforeRanges, modified: focused.ranges } : undefined
           }

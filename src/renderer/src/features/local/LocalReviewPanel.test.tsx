@@ -1,10 +1,11 @@
 import type { LocalTarget } from '@shared/local';
 import type { ReviewStatus } from '@shared/review';
-import { act, screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { expect, it, vi } from 'vitest';
 import { renderWithApi } from '../../../test/render';
+import { writePreference } from '../../lib/preferences';
 import { LocalReviewPanel } from './LocalReviewPanel';
 
 const target: LocalTarget = { repositoryId: 'a'.repeat(16), compare: 'uncommitted' };
@@ -59,6 +60,7 @@ it('does not request a local overview status for an empty commit selection', asy
 });
 
 it('discloses selected local code is sent to the chosen provider and generates only after an explicit click', async () => {
+  writePreference('keymap', { 'review.generate': ['Meta+J'] });
   const startLocalReview = vi.fn(async () => {});
   const { api } = renderWithApi(
     <LocalReviewPanel target={target} files={files} onOpenLocation={() => {}} />,
@@ -77,7 +79,8 @@ it('discloses selected local code is sent to the chosen provider and generates o
     await screen.findByText(/selected local diff and file contents.*sent.*Codex CLI/),
   ).toBeInTheDocument();
   expect(startLocalReview).not.toHaveBeenCalled();
-  await userEvent.click(screen.getByRole('button', { name: 'Explain local changes' }));
+  fireEvent.keyDown(document.body, { key: 'j', code: 'KeyJ', metaKey: true });
+  await vi.waitFor(() => expect(startLocalReview).toHaveBeenCalledOnce());
   expect(startLocalReview).toHaveBeenCalledWith(target);
   expect(api.getReviewStatus).not.toHaveBeenCalled();
   expect(api.startReview).not.toHaveBeenCalled();

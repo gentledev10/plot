@@ -27,6 +27,7 @@ describe('LocalHeader history', () => {
     'Commit history branch',
     'Selected commits',
     'Select commits',
+    'Selected commits outside the loaded history',
     'Automatic base',
     'Current checkout',
     'Loading local history…',
@@ -60,7 +61,7 @@ describe('LocalHeader history', () => {
     expect(screen.getAllByRole('radio')).toHaveLength(2);
   });
 
-  it('drops selected commits that disappear from refreshed history', async () => {
+  it('retains exact selected commits outside refreshed history instead of silently changing the comparison', async () => {
     const commit = {
       sha: 'a'.repeat(40),
       subject: 'Removed commit',
@@ -81,10 +82,11 @@ describe('LocalHeader history', () => {
     );
     getLocalHistory.mockResolvedValue({ branches: [], commits: [], hasMore: false });
     await act(() => queryClient.refetchQueries({ queryKey: ['local-history'] }));
+    await screen.findByText('No commits on this branch.');
     await vi.waitFor(() =>
-      expect(
-        screen.getByRole('status', { name: 'Current comparison target' }),
-      ).not.toHaveTextContent(commit.sha),
+      expect(screen.getByRole('status', { name: 'Current comparison target' })).toHaveTextContent(
+        commit.sha,
+      ),
     );
   });
 

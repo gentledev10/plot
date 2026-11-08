@@ -13,11 +13,12 @@ interface LocalWorkspaceProps extends WorkspaceSelection {
 export function LocalWorkspace({ target, onTargetChange, ...selection }: LocalWorkspaceProps) {
   const queryClient = useQueryClient();
   const repository = useLocalRepositories().data?.find((item) => item.id === target.repositoryId);
-  useLocalAutoRefresh(target);
+  const comparisonStamp = useLocalAutoRefresh(target);
 
   return (
     <DiffWorkspace
       target={{ kind: 'local', ...target }}
+      comparisonStamp={comparisonStamp}
       header={
         <LocalHeader repository={repository} target={target} onTargetChange={onTargetChange} />
       }

@@ -1,6 +1,21 @@
 import type { Language } from './language';
 
 export const korean: Record<string, string> = {
+  Back: '뒤로',
+  Forward: '앞으로',
+  Commands: '명령 검색',
+  'Search commands': '명령 검색어',
+  'Open changed file': '변경 파일 열기',
+  'Search changed files': '변경 파일 검색',
+  'No matches': '검색 결과 없음',
+  'Keyboard shortcuts': '키보드 단축키',
+  'Restore the AI overview': 'AI 개요 원래 크기로',
+  'Focus next region': '다음 영역으로 포커스 이동',
+  'Focus previous region': '이전 영역으로 포커스 이동',
+  'This visited comparison is no longer available. Choose a file to read the current changes.':
+    '이전에 읽던 비교를 더 이상 열 수 없습니다. 파일을 선택해 현재 변경을 읽으세요.',
+  'This visited file is no longer available.': '이전에 읽던 파일을 더 이상 열 수 없습니다.',
+  'Selected commits outside the loaded history': '불러온 기록에 없는 선택한 커밋',
   'View all': '전체 보기',
   'View all changed files': '전체 변경 파일 보기',
   'Reading scope': '읽기 범위',

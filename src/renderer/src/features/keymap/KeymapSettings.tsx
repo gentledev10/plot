@@ -171,6 +171,7 @@ function ShortcutRecorder({
   }>();
   useEffect(() => field.current?.focus(), []);
   function record(event: KeyboardEvent) {
+    if (event.nativeEvent.isComposing) return;
     const plain = !event.metaKey && !event.ctrlKey && !event.altKey;
     if (event.key === 'Tab' && plain) {
       return;

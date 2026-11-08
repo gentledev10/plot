@@ -94,7 +94,7 @@ export function useLocalRepositoryActions() {
 
 // Git has no change notification, so a cheap signature of the working tree is polled and the
 // diff is loaded again only when it changes.
-export function useLocalAutoRefresh(target: LocalTarget): void {
+export function useLocalAutoRefresh(target: LocalTarget): string | undefined {
   const api = useApi();
   const client = useQueryClient();
   const signature = useQuery({
@@ -117,4 +117,5 @@ export function useLocalAutoRefresh(target: LocalTarget): void {
     }
     previous.current = { key, value: signature.data };
   }, [signature.data, client, repositoryId, key]);
+  return signature.data;
 }

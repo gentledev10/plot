@@ -33,28 +33,37 @@ Code, paths, branch names, and pull request titles stay in their original langua
 
 ## Keyboard shortcuts
 
-| Action                         | Default shortcut               |
-| ------------------------------ | ------------------------------ |
-| Next / previous difference     | F7 / ⇧F7                       |
-| Next / previous file           | ⌃⇧→ / ⌃⇧←                      |
-| Go to line                     | ⌘L                             |
-| Extend / shrink selection      | ⌥↑ / ⌥↓                        |
-| Find in file                   | ⌘F                             |
-| Move in the changed files tree | ↑ ↓, ← → to collapse or expand |
-| Show or hide pull requests     | ⌘1                             |
-| Show or hide local changes     | ⌘0                             |
-| Show or hide the AI review     | ⌘2                             |
-| Hide or restore all panels     | ⇧⌘F12                          |
-| Resize a side panel            | Drag its edge                  |
-| Maximize or restore the AI     | ⇧⌘'                            |
-| Open a pull request by URL     | ⌘O                             |
-| Back to the list               | ⌘[                             |
-| Refresh                        | ⌘R                             |
-| Settings                       | ⌘,                             |
+| Action                           | Default shortcut               |
+| -------------------------------- | ------------------------------ |
+| Next / previous difference       | F7 / ⇧F7                       |
+| Next / previous file             | ⌃⇧→ / ⌃⇧←                      |
+| Go to line                       | ⌘L                             |
+| Extend / shrink selection        | ⌥↑ / ⌥↓                        |
+| Find in file                     | ⌘F                             |
+| Move in the changed files tree   | ↑ ↓, ← → to collapse or expand |
+| Show or hide pull requests       | ⌘1                             |
+| Show or hide local changes       | ⌘0                             |
+| Show or hide the AI review       | ⌘2                             |
+| Hide or restore all panels       | ⇧⌘F12                          |
+| Resize a side panel              | Drag its edge                  |
+| Maximize or restore the AI       | ⇧⌘'                            |
+| Open a pull request by URL       | ⌘O                             |
+| Previous / next visited location | ⌘[ / ⌘]                        |
+| Search Plot commands             | ⇧⌘P                            |
+| Open a changed file              | ⌘P                             |
+| Focus next / previous region     | F6 / ⇧F6                       |
+| Restore maximized AI             | Escape                         |
+| Back to the list                 | Button or assigned shortcut    |
+| Refresh                          | ⌘R                             |
+| Settings                         | ⌘,                             |
 
 The defaults follow IntelliJ IDEA's macOS keymap. At the last difference of a file, press F7 again to open the next file, as in IntelliJ.
 
-Change any shortcut in Settings > Keymap. Actions such as switching to the unified view or explaining a change have no default shortcut, and you can give them one there.
+Change any shortcut in Settings > Keymap. Command search displays your actual bindings and only actions available in the current context. Unified view, whitespace ignoring, unchanged-fragment collapse, local opening, analysis generation, related-range navigation and View all are also discoverable there; actions without defaults can be assigned personal shortcuts.
+
+Back and Forward restore visited files, exact comparisons, reading scopes and source positions on either diff side. They do not navigate browser pages or mean Back to the list. A new jump discards forward history. History lasts for this session, keeps up to 100 prior locations, and reports unavailable comparisons rather than opening another revision. Back/Forward mouse buttons and supported mapped keyboard events use the same commands; actual device delivery depends on the mouse and macOS mapping. No device settings are changed by Plot.
+
+Changed-file quick open searches full changed paths, not the repository filesystem. Escape cancels search without changing your source selection. In a maximized AI panel, Escape restores the previous layout without discarding your question; dialogs, the shortcut recorder, popovers, editor widgets and IME composition take precedence. F6 moves focus between visible tree, code and AI regions without changing Command+1/0/2 panel toggles.
 
 ## Make it yours
 

@@ -1,6 +1,6 @@
 import type { LocalCompare, LocalRepository, LocalTarget } from '@shared/local';
 import { GitBranch, HardDrive } from 'lucide-react';
-import { useEffect, useId } from 'react';
+import { useId } from 'react';
 import { StatusMessage } from '../../components/StatusMessage';
 import { useLocalDiff } from '../diff/queries';
 import { useT } from '../language/LanguageProvider';
@@ -22,12 +22,11 @@ export function LocalHeader({ repository, target, onTargetChange }: LocalHeaderP
   const history = useLocalHistory(target.repositoryId, target.headRef);
   const groupName = useId();
   const branches = history.data?.branches ?? [];
-  useEffect(() => {
-    if (target.compare !== 'commits' || !history.data || !target.commits?.length) return;
-    const available = new Set(history.data.commits.map((commit) => commit.sha));
-    const commits = target.commits.filter((sha) => available.has(sha));
-    if (commits.length !== target.commits.length) onTargetChange({ ...target, commits });
-  }, [history.data, target, onTargetChange]);
+  const missing = history.data
+    ? (target.commits ?? []).filter(
+        (sha) => !history.data.commits.some((commit) => commit.sha === sha),
+      )
+    : [];
   function change(values: Partial<LocalTarget>) {
     onTargetChange({ ...target, ...values });
   }
@@ -137,6 +136,23 @@ export function LocalHeader({ repository, target, onTargetChange }: LocalHeaderP
               </label>
             ))}
           </fieldset>
+          {missing.length > 0 && (
+            <fieldset className={styles.history}>
+              <legend>{t('Selected commits outside the loaded history')}</legend>
+              {missing.map((sha) => (
+                <label key={sha} className={styles.commit}>
+                  <input
+                    type="checkbox"
+                    checked
+                    onChange={() =>
+                      change({ commits: target.commits?.filter((commit) => commit !== sha) })
+                    }
+                  />
+                  <code>{sha}</code>
+                </label>
+              ))}
+            </fieldset>
+          )}
           {history.data?.hasMore && <p>{t('Showing the latest 100 commits.')}</p>}
         </>
       )}

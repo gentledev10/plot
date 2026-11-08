@@ -160,6 +160,24 @@ The pull request is written by someone else, so the agent is treated as if its i
 
 The shell in `app/App.tsx` lays out a tool window bar on each edge, the sidebar, the workspace, and the AI review panel in one CSS grid. The sidebar shows one tool window at a time, Pull requests (GitHub) or Local changes (folders on this Mac), and each of them switches to the changed files of what it opened. Like IntelliJ's tool windows, the side panels can be hidden from the bars or the keyboard, and resized by dragging their inner edge (`ResizeHandle`, which also works with the arrow keys). Hidden panels and the tool window in the background stay mounted, so they keep their state. The AI panel can also be maximized over the sidebar and the diff, like IntelliJ's Maximize Tool Window, so diagrams get the whole window; opening a code location from it restores the layout. While a panel edge is dragged, the width is written straight to a CSS variable, and it is saved with the other preferences when the drag ends, so a drag does not re-render the app on every pointer move. On macOS the window controls cover the top-left corner, so the shell sets `--titlebar-inset` on whichever area sits there, and headers add it to their left padding.
 
+### Location history and input workflows
+
+`App` owns bounded, session-only location stacks, independent of browser history.
+Before a meaningful jump, `DiffWorkspace` captures the current comparison and
+Monaco view state through a narrow renderer-only location bridge. Locations bind
+the full PR/local target, exact commit selection, file and reading scope to that
+source state. Back/Forward restore it without generating AI work. A changed
+comparison, missing file or working-tree signature cannot silently become another
+revision. Local history refresh never prunes selected commits implicitly.
+
+The command palette reads live registry eligibility and customized bindings;
+changed-file quick open uses only existing changed-file queries and remounts for
+a different target. Both use a native modal dialog and retain cancellation focus.
+F6 cycles visible regions independently of panel visibility toggles. No new main
+process capability or privileged input API is needed. See
+[the input verification contract](INPUT_WORKFLOW_VERIFICATION.md) for isolated
+native acceptance and the remaining physical-mouse boundary.
+
 ### Preferences and appearance
 
 Renderer preferences, such as the panel layout and widths, the keymap, diff options, and appearance, live in `userData/preferences.json`, which the main process owns (`preferences/preferences-store.ts`). The renderer loads them once before the first render with `initializePreferences` and sends each change back with `setPreference`. Nothing is kept in `localStorage`, because Chromium does not keep it for the app's own `app://` page across restarts.
@@ -180,7 +198,7 @@ Navigation follows IntelliJ's keymap. F7 and Shift+F7 move between differences; 
 
 ### Keyboard shortcuts
 
-Every shortcut is a command in `features/keymap/commands.ts`, with an id, a title, and default keys. Components say what a command does with `useCommand(id, handler)`. `KeymapProvider` owns a single `keydown` listener in the capture phase, so shortcuts also work while the editor has focus, and runs the handler mounted last for the keys pressed. Keys with no handler at that moment, such as F7 while no pull request is open, reach the page as usual.
+Every shortcut is a command in `features/keymap/commands.ts`, with an id, a title, and default keys. Components say what a command does with `useCommand(id, handler)`. `KeymapProvider` dispatches normalized inputs through one command dispatcher. Eligible handlers register inside visibility-aware command scopes and unregister during layout cleanup, so a hidden workspace cannot win by mounting last. Safe view/search commands have an explicit typing policy; editing and composition retain ownership. Escape is resolved after widget/modal ownership, not as a global panel toggle. Mouse-down Back/Forward and supported browser-navigation keys share the navigation commands; mouse-up and auxiliary-click are consumed without a second dispatch. Ordinary keys with no handler, such as F7 without an open comparison, reach the page as usual.
 
 Shortcuts are stored as strings such as `Ctrl+Shift+ArrowRight`. Letters, digits, and punctuation are read from the physical key (`KeyboardEvent.code`), so shortcuts keep working while an input method such as Korean is active. Only the commands someone changed are saved, so later changes to the defaults still reach everyone else. `strokeProblem` rejects shortcuts that macOS, the app menu, or the editor's find already use, and keys without ⌘, ⌃, or ⌥ that would get in the way of typing.
 

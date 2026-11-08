@@ -561,6 +561,20 @@
   "src/shared/translations.ts": {
     "reason": "Korean application translation catalog.",
     "lines": [
+      { "line": 4, "sha256": "574836552817c9023208beb2b93a9d50f49eff84e0a0d964eac7adc7df6cc522" },
+      { "line": 5, "sha256": "fb499df0ba571d14c45bdaf86f9bb62985566c486934fb1045ca00ac357382e5" },
+      { "line": 6, "sha256": "8cba78ad845b9a63f36d30cc38bb8de8e09e7b94e0196694471f98f2be42d283" },
+      { "line": 7, "sha256": "f375d7c9786cf5b59a747a0f6780551921ab77b62e7e03ae097175a8f4107443" },
+      { "line": 8, "sha256": "c3d12d2ab3d10c7c4befff33d2d12f77d2c9ad66caa337b1cef92d5b3ece8b96" },
+      { "line": 9, "sha256": "64a5776d49d19ae83a156fbee00ecd07e1998b45b267a81d4ceee78f5f4f0c93" },
+      { "line": 10, "sha256": "3b83720fa675487ce22da96fd946833791db203357d5b7d79132734ce73ca8e6" },
+      { "line": 11, "sha256": "405398a6d301aa81d6a58a82ef6ceae9713ef14e77185165f95f01271b12088e" },
+      { "line": 12, "sha256": "e5f6e95a85565ed4b14eb32f1c3919c62c064ab5bdb1ded261b6ea78c8ae82ec" },
+      { "line": 13, "sha256": "92bbbd5b67093d10b575d0b5406237191a56eb1beaed19bf91575d8173fc37be" },
+      { "line": 14, "sha256": "9c167a0d68cf771b6b27863a16abc5a5a2c4c5e1032b4057597d78237aa759c6" },
+      { "line": 16, "sha256": "c5b813ecb45fbd2226340ac1d13cc5f962a8bf728803cc76732b2342dbeb8980" },
+      { "line": 17, "sha256": "9d2ffe7da904eb80b1aa6730cbfd6722ff6fdaf7dda6b542fe09f55aec3aef56" },
+      { "line": 18, "sha256": "31a7e9c9e304939efef9f3191d549d408b021ea8900295264cce197ac7768c6f" },
       { "line": 4, "sha256": "ee73abfe59e60d0d3ba1be715b1e87da2bcaab3a3231107cebac3419d0cd93b0" },
       { "line": 5, "sha256": "8fabfac1d68e27c81d848608e97e277344170ec66f0e661b9628059d31f3a30a" },
       { "line": 6, "sha256": "99fbb7a440ca8f86fe9fdf6926451a2f008508a6a03a9094b537cf736ee5d184" },
@@ -3246,6 +3260,19 @@
   "src/shared/translations.test.ts": {
     "reason": "Reviewed Korean UI localization regression assertions, preserving exact translated values.",
     "lines": [
+      { "line": 6, "sha256": "36fb6757721d37d01d2f2da21095ecef4d500092f4066eefcfcab7af8aa30bc7" },
+      { "line": 7, "sha256": "f144a62790aa81d5c67c10f69cb61d294b2ab39e4c20c197723b60f73c38e07a" },
+      { "line": 8, "sha256": "028a822a928204081cd14ce3c94f649b568c662db4a4a6bcd59cf35f12e49097" },
+      { "line": 9, "sha256": "07d114242608195c57fbe6a0c83ce4d81307bc4ca17ad7fc90d96b9905f66f8b" },
+      { "line": 10, "sha256": "479de1cb3642a5f4f5cff1a7bb50b1d4ae7d35d2524eb941d9d21316a107e017" },
+      { "line": 11, "sha256": "7e1385fee9fb05f0be9b17e37eca208b235c785757c5ee6b8acf00e7dd3ca06e" },
+      { "line": 12, "sha256": "93cb93fe2b48ff42ec73ec8cb63e8922f96ba3d0489b125fd30814f4f883cf37" },
+      { "line": 13, "sha256": "ca15bd86c1eba4474978fafb3bcada8fa80e1eb5509e490813c1c8cd10916a38" },
+      { "line": 14, "sha256": "f576ee7b286a5dd91a2335811ba5f08892805d26ccc5df847100dad8275df1d1" },
+      { "line": 15, "sha256": "a2b0c3bb746a6fc0560ce1deca334745a918206c0db15045355be0f7765a631f" },
+      { "line": 16, "sha256": "956b79b393c9165a2dfefd8782e860854f81bd74d184dd471dd025e3003a8d5e" },
+      { "line": 19, "sha256": "7d90d0128ac8aefa4e7a7c5be5b7e0f7f76874f05962833d12d12d74ed132f36" },
+      { "line": 21, "sha256": "3f8d5f2da1a01ccb8bc1b58b7921524ee4e2680256533be5a09282162af111a6" },
       {
         "line": 6,
         "sha256": "4f477d7b96bb6b17f26a59ce87f81db1c91d5805d19c0377cfeb4d4331a46d8c"

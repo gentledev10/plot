@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { expect, it, vi } from 'vitest';
 import { renderWithApi } from '../../../test/render';
+import { writePreference } from '../../lib/preferences';
 import type { LineRequest } from './DiffViewer';
 import { DiffWorkspace } from './DiffWorkspace';
 
@@ -62,6 +63,10 @@ function Harness() {
   );
 }
 it('navigates every related range across files and baseline-only deletions without replacing whole-diff navigation', async () => {
+  writePreference('keymap', {
+    'review.nextRelatedRange': ['Meta+J'],
+    'review.viewAll': ['Meta+U'],
+  });
   renderWithApi(<Harness />, {
     getPullRequestDiff: vi.fn().mockResolvedValue({
       head: 'revision',
@@ -80,7 +85,7 @@ it('navigates every related range across files and baseline-only deletions witho
   const next = await screen.findByRole('button', { name: 'Next related range' });
   expect(screen.getByRole('button', { name: 'Previous related range' })).toBeDisabled();
   expect(screen.getByTestId('editor')).toHaveTextContent('"line":2');
-  await userEvent.click(next);
+  fireEvent.keyDown(document.body, { key: 'j', code: 'KeyJ', metaKey: true });
   expect(screen.getByTestId('editor')).toHaveTextContent('"line":8');
   expect(screen.getByTestId('editor')).toHaveTextContent('"endLine":10');
   await userEvent.click(next);
@@ -90,7 +95,7 @@ it('navigates every related range across files and baseline-only deletions witho
   await userEvent.click(screen.getByRole('button', { name: 'Previous related range' }));
   expect(screen.getByTestId('editor')).toHaveTextContent('"line":8');
   expect(screen.getByRole('button', { name: 'Next difference (F7)' })).toBeVisible();
-  await userEvent.click(screen.getByRole('button', { name: 'View all changed files' }));
+  fireEvent.keyDown(document.body, { key: 'u', code: 'KeyU', metaKey: true });
   expect(screen.queryByRole('button', { name: 'Next related range' })).not.toBeInTheDocument();
 });
 

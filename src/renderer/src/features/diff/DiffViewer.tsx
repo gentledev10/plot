@@ -1,5 +1,6 @@
 import type { ReviewCodeSelection, ReviewRange } from '@shared/review-unit';
 import { type Ref, useCallback, useEffect, useImperativeHandle, useRef } from 'react';
+import type { SourcePosition } from '../../app/location-history';
 import { useAppearance } from '../appearance/AppearanceProvider';
 import { codeFontStack, editorTheme, editorThemeName } from '../appearance/appearance';
 import { useCommand } from '../keymap/KeymapProvider';
@@ -24,6 +25,7 @@ export interface ChangePosition {
 
 export interface DiffViewerHandle {
   goToChange(direction: Direction): ChangePosition | undefined;
+  capture?(): Pick<SourcePosition, 'view' | 'side' | 'focused'>;
 }
 
 export interface LineRequest {
@@ -46,6 +48,7 @@ interface DiffViewerProps {
   settings: DiffSettings;
   initialChange?: 'first' | 'last';
   revealLine?: LineRequest;
+  restore?: SourcePosition & { key: number };
   onChangesComputed?(total: number): void;
   onReveal?(position: ChangePosition): void;
   ref?: Ref<DiffViewerHandle>;
@@ -89,6 +92,7 @@ export function DiffViewer({
   settings,
   initialChange,
   revealLine,
+  restore,
   onChangesComputed,
   onReveal,
   ref,
@@ -100,6 +104,9 @@ export function DiffViewer({
   const decorationsRef = useRef<DecorationCollections | null>(null);
   const changes = useRef<LineChange[]>([]);
   const caretTouched = useRef(false);
+  const lastSide = useRef<'original' | 'modified'>('modified');
+  const pendingRestore = useRef(restore);
+  const diffReady = useRef(false);
   const pendingJump = useRef(initialChange);
   const latest = useRef({ settings, onChangesComputed, onReveal, onCodeSelection, path });
   latest.current = { settings, onChangesComputed, onReveal, onCodeSelection, path };
@@ -134,14 +141,19 @@ export function DiffViewer({
     };
 
     const diffUpdates = editor.onDidUpdateDiff(() => {
+      diffReady.current = true;
       changes.current = (editor.getLineChanges() ?? []) as LineChange[];
       decorate();
       const total = changes.current.length;
       latest.current.onChangesComputed?.(total);
-      if (pendingJump.current && total > 0) {
+      if (pendingRestore.current) {
+        applyRestore(editor, pendingRestore.current);
+        pendingRestore.current = undefined;
+        pendingJump.current = undefined;
+      } else if (pendingJump.current && total > 0) {
         const index = pendingJump.current === 'first' ? 0 : total - 1;
         pendingJump.current = undefined;
-        reveal(editor, changes.current, index);
+        reveal(editor, changes.current, index, !document.activeElement?.closest('[role="tree"]'));
         caretTouched.current = true;
         latest.current.onReveal?.({ index, total });
       }
@@ -152,6 +164,14 @@ export function DiffViewer({
       }
     });
 
+    const focusListeners = (['original', 'modified'] as const).map((side) =>
+      (side === 'original'
+        ? editor.getOriginalEditor()
+        : editor.getModifiedEditor()
+      ).onDidFocusEditorText(() => {
+        lastSide.current = side;
+      }),
+    );
     const selections = (['original', 'modified'] as const).map((side) => {
       const source = side === 'original' ? editor.getOriginalEditor() : editor.getModifiedEditor();
       return source.onDidChangeCursorSelection((event) => {
@@ -176,6 +196,7 @@ export function DiffViewer({
       diffUpdates.dispose();
       caretMoves.dispose();
       for (const selection of selections) selection.dispose();
+      for (const listener of focusListeners) listener.dispose();
       editor.dispose();
       editorRef.current = null;
       decorationsRef.current = null;
@@ -190,6 +211,7 @@ export function DiffViewer({
     const language = languageForPath(path, monaco.languages.getLanguages());
     const previous = editor.getModel();
     caretTouched.current = false;
+    diffReady.current = false;
     editor.setModel({
       original: monaco.editor.createModel(original, language),
       modified: monaco.editor.createModel(modified, language),
@@ -221,6 +243,15 @@ export function DiffViewer({
     modified.focus();
     caretTouched.current = true;
   }, [revealLine]);
+
+  useEffect(() => {
+    pendingRestore.current = undefined;
+    if (!restore || !editorRef.current) return;
+    pendingJump.current = undefined;
+    if (!diffReady.current) pendingRestore.current = restore;
+    applyRestore(editorRef.current, restore);
+    caretTouched.current = true;
+  }, [restore]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: decorations must be reapplied after replacing models, even when their ranges are unchanged
   useEffect(() => {
@@ -291,6 +322,16 @@ export function DiffViewer({
   useImperativeHandle(
     ref,
     () => ({
+      capture() {
+        const editor = editorRef.current;
+        return {
+          view: editor?.saveViewState(),
+          side: lastSide.current,
+          focused: !!(
+            editor?.getOriginalEditor().hasTextFocus() || editor?.getModifiedEditor().hasTextFocus()
+          ),
+        };
+      },
       goToChange(direction) {
         const editor = editorRef.current;
         if (!editor) {
@@ -329,7 +370,12 @@ interface DecorationCollections {
   focusModified: monaco.editor.IEditorDecorationsCollection;
 }
 
-function reveal(editor: monaco.editor.IStandaloneDiffEditor, changes: LineChange[], index: number) {
+function reveal(
+  editor: monaco.editor.IStandaloneDiffEditor,
+  changes: LineChange[],
+  index: number,
+  focus = true,
+) {
   const change = changes[index];
   if (!change) {
     return;
@@ -338,7 +384,12 @@ function reveal(editor: monaco.editor.IStandaloneDiffEditor, changes: LineChange
   const modified = editor.getModifiedEditor();
   modified.setPosition({ lineNumber: line, column: 1 });
   modified.revealLineInCenterIfOutsideViewport(line);
-  modified.focus();
+  if (focus) modified.focus();
+}
+
+function applyRestore(editor: monaco.editor.IStandaloneDiffEditor, source: SourcePosition) {
+  if (source.view) editor.restoreViewState(source.view);
+  (source.side === 'original' ? editor.getOriginalEditor() : editor.getModifiedEditor()).focus();
 }
 
 function toMonaco(decorations: ChangeDecoration[]): monaco.editor.IModelDeltaDecoration[] {

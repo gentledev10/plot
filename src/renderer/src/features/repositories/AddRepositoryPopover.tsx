@@ -2,6 +2,7 @@ import type { RepositoryRef } from '@shared/github';
 import { GITHUB_HOST } from '@shared/hosts';
 import { formatRepositoryRef, repositoryKey } from '@shared/repository-ref';
 import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
+import { useSuspendShortcuts } from '../keymap/KeymapProvider';
 import { useT } from '../language/LanguageProvider';
 import styles from './AddRepositoryPopover.module.css';
 import { useFindRepository, useRepositoryChoices } from './queries';
@@ -24,6 +25,8 @@ export function AddRepositoryPopover({
   onClose,
 }: AddRepositoryPopoverProps) {
   const t = useT();
+  useSuspendShortcuts();
+  const composing = useRef(false);
   const popover = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const close = useRef(onClose);
@@ -53,7 +56,10 @@ export function AddRepositoryPopover({
       source: anchor ?? undefined,
     } as ShowPopoverOptions);
     input.current?.focus();
-    return () => element.removeEventListener('toggle', onToggle);
+    return () => {
+      element.removeEventListener('toggle', onToggle);
+      if (anchor?.isConnected && !anchor.closest('[hidden]')) anchor.focus();
+    };
   }, [anchor]);
   function choose(ref: RepositoryRef | undefined) {
     if (!ref) {
@@ -75,14 +81,17 @@ export function AddRepositoryPopover({
   }
   function submit(event: FormEvent) {
     event.preventDefault();
-    choose(options[active]);
+    if (!composing.current) choose(options[active]);
   }
   function onKeyDown(event: KeyboardEvent) {
+    if (event.nativeEvent.isComposing || composing.current) return;
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
       const step = event.key === 'ArrowDown' ? 1 : -1;
       setHighlight(Math.max(0, Math.min(options.length - 1, active + step)));
     } else if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
       onClose();
     }
   }
@@ -135,6 +144,12 @@ export function AddRepositoryPopover({
             setError(undefined);
           }}
           onKeyDown={onKeyDown}
+          onCompositionStart={() => {
+            composing.current = true;
+          }}
+          onCompositionEnd={() => {
+            composing.current = false;
+          }}
         />
       </form>
       <p id={hintId} className={styles.hint} data-error={error !== undefined}>

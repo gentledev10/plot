@@ -1,6 +1,7 @@
 import type { BlobContent, ChangedFile } from '@shared/diff';
 import type { ReviewCodeSelection, ReviewRange } from '@shared/review-unit';
 import { lazy, type Ref, Suspense } from 'react';
+import type { SourcePosition } from '../../app/location-history';
 import { StatusMessage } from '../../components/StatusMessage';
 import { formatBytes } from '../../lib/format';
 import { useT } from '../language/LanguageProvider';
@@ -19,6 +20,7 @@ interface FileDiffProps {
   settings: DiffSettings;
   initialChange?: 'first' | 'last';
   revealLine?: LineRequest;
+  restore?: SourcePosition & { key: number };
   onChangesComputed?(total: number): void;
   onReveal?(position: ChangePosition): void;
   viewerRef?: Ref<DiffViewerHandle>;
@@ -31,6 +33,7 @@ export function FileDiff({
   settings,
   initialChange,
   revealLine,
+  restore,
   onChangesComputed,
   onReveal,
   viewerRef,
@@ -101,6 +104,7 @@ export function FileDiff({
         settings={settings}
         initialChange={initialChange}
         revealLine={revealLine}
+        restore={restore}
         onChangesComputed={onChangesComputed}
         onReveal={onReveal}
         focusRanges={focusRanges}

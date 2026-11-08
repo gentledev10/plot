@@ -1,0 +1,49 @@
+.dialog {
+  width: min(680px, calc(100vw - 64px));
+  max-height: 75vh;
+  padding: 20px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 10px;
+  color: var(--color-text);
+  background: var(--color-bg-editor);
+}
+.dialog::backdrop {
+  background: #0008;
+}
+.dialog h2 {
+  margin-top: 0;
+  font-size: 16px;
+}
+.dialog input {
+  width: 100%;
+  padding: 10px;
+  box-sizing: border-box;
+}
+.results {
+  max-height: 45vh;
+  overflow: auto;
+  margin: 12px 0;
+}
+.results [role="option"] {
+  width: 100%;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 4px;
+  color: inherit;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.results [aria-selected="true"] {
+  background: var(--color-bg-hover);
+  outline: 1px solid var(--color-border-strong);
+}
+.results kbd {
+  white-space: nowrap;
+}
