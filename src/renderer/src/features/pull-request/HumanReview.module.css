@@ -1,0 +1,182 @@
+.actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  -webkit-app-region: no-drag;
+}
+
+.button,
+.primary {
+  padding: 4px 12px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+  background: var(--color-bg-input);
+  font-weight: 600;
+}
+
+.primary {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: #ffffff;
+}
+
+.button:disabled,
+.primary:disabled {
+  opacity: 0.55;
+}
+
+.dialog {
+  box-sizing: border-box;
+  width: min(560px, calc(100vw - 48px));
+  max-height: calc(100vh - 48px);
+  padding: 20px;
+  overflow: auto;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 10px;
+  color: var(--color-text);
+  background: var(--color-bg-editor);
+  font-size: var(--font-size);
+  line-height: 1.4;
+  user-select: text;
+}
+
+.dialog::backdrop {
+  background: #0008;
+}
+
+.dialog h2 {
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.dialog p {
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.subtitle {
+  margin: 0;
+}
+
+.commit {
+  margin: 6px 0 16px;
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+}
+
+/* Size the shared Select wrapper locally so its arrow stays inside the field. */
+.outcome {
+  width: 164px;
+  margin-right: auto;
+}
+
+.outcome > span {
+  display: block;
+  width: 100%;
+  height: 32px;
+}
+
+.outcome select {
+  box-sizing: border-box;
+  width: 100%;
+  height: 32px;
+  padding: 0 30px 0 10px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+  background: var(--color-bg-input);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.comment {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 12px;
+  font-weight: 600;
+}
+
+.dialog textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 160px;
+  max-height: 40vh;
+  padding: 8px;
+  resize: vertical;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+  background: var(--color-bg-input);
+  color: var(--color-text);
+  font: inherit;
+  font-weight: 400;
+}
+
+.dialog [role="alert"] {
+  color: var(--color-danger);
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.footer button {
+  box-sizing: border-box;
+  height: 32px;
+  white-space: nowrap;
+}
+
+.queue {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.inlineComment {
+  padding: 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+.source {
+  display: block;
+  max-width: 100%;
+  margin: 0 0 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent);
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.source:hover {
+  text-decoration: underline;
+}
+.source:disabled {
+  color: var(--color-text-muted);
+  cursor: default;
+}
+.hint {
+  margin: 4px 0 8px;
+  font-size: 11px;
+}
+.hint:empty {
+  display: none;
+}
+.recovery {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.inlineComment textarea {
+  min-height: 64px;
+  max-height: 160px;
+}

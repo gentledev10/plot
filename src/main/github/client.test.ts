@@ -35,6 +35,16 @@ function setup(...responses: Array<Response | Error>) {
 }
 
 const ref = { host: 'github.com', owner: 'octocat', repo: 'hello-world', number: 42 };
+const reviewFiles = [
+  {
+    filename: 'src/new.ts',
+    status: 'renamed',
+    previous_filename: 'src/old.ts',
+    patch:
+      '@@ -1,10 +1,10 @@\n-old\n+new\n' +
+      Array.from({ length: 9 }, (_, i) => ` context ${i + 2}`).join('\n'),
+  },
+];
 
 describe('createGitHubClient', () => {
   it('sends the token and GitHub API headers', async () => {
@@ -181,6 +191,272 @@ describe('createGitHubClient', () => {
     await expect(client.searchPullRequests('is:pr', 10)).rejects.toMatchObject({
       code: 'github-request-failed',
     });
+  });
+});
+
+describe('submitPullRequestReview', () => {
+  const input = { ref, commitId: 'b'.repeat(40), event: 'COMMENT' as const, body: 'Reviewed.' };
+  const review = {
+    id: 17,
+    html_url: 'https://github.com/octocat/hello-world/pull/42#pullrequestreview-17',
+    state: 'COMMENTED',
+    body: input.body,
+    commit_id: input.commitId,
+  };
+
+  it('posts disjoint multiline comments as one submitted review and verifies every inline comment', async () => {
+    const comments = [
+      { path: 'src/new.ts', side: 'RIGHT' as const, startLine: 2, endLine: 4, body: ' First. ' },
+      { path: 'src/new.ts', side: 'LEFT' as const, startLine: 9, endLine: 9, body: 'Second.' },
+    ];
+    const returned = comments.map((comment, index) => ({
+      id: index + 1,
+      pull_request_review_id: review.id,
+      path: comment.path,
+      side: comment.side,
+      line: comment.endLine,
+      body: comment.body,
+      commit_id: input.commitId,
+      start_line: index === 0 ? comment.startLine : null,
+      start_side: index === 0 ? comment.side : null,
+    }));
+    const { client, fetch } = setup(
+      json(reviewFiles),
+      json(pullRequest()),
+      json(review),
+      json(review),
+      json(returned),
+    );
+    await expect(client.submitPullRequestReview({ ...input, comments })).resolves.toMatchObject({
+      id: 17,
+    });
+    expect(fetch.mock.calls.filter(([, init]) => init.method === 'POST')).toHaveLength(1);
+    expect(fetch.mock.calls[0]?.[0]).toBe(
+      'https://api.test/repos/octocat/hello-world/pulls/42/files?per_page=100&page=1',
+    );
+    expect(fetch.mock.calls[1]?.[0]).toBe('https://api.test/repos/octocat/hello-world/pulls/42');
+    expect(JSON.parse(String(fetch.mock.calls[2]?.[1].body))).toEqual({
+      commit_id: input.commitId,
+      event: 'COMMENT',
+      body: input.body,
+      comments: [
+        {
+          path: 'src/new.ts',
+          side: 'RIGHT',
+          line: 4,
+          start_line: 2,
+          start_side: 'RIGHT',
+          body: ' First. ',
+        },
+        { path: 'src/new.ts', side: 'LEFT', line: 9, body: 'Second.' },
+      ],
+    });
+    expect(fetch.mock.calls[4]?.[0]).toBe(
+      'https://api.test/repos/octocat/hello-world/pulls/42/reviews/17/comments?per_page=100',
+    );
+  });
+
+  it.each([
+    { files: reviewFiles, comment: { path: 'src/old.ts' } },
+    { files: reviewFiles, comment: { endLine: 11 } },
+    { files: [{ filename: 'src/new.ts' }], comment: {} },
+    { files: [{ filename: 'src/new.ts', patch: '@@ -1,10 +1,10 @@\n one' }], comment: {} },
+    {
+      files: [
+        { filename: 'src/new.ts', patch: '@@ -1 +1 @@\n-old\n+new\n@@ -4 +4 @@\n-old\n+new' },
+      ],
+      comment: {},
+    },
+    {
+      files: [{ filename: 'src/new.ts', patch: '@@ -0,0 +1,4 @@\n+a\n+b\n+c\n+d' }],
+      comment: { side: 'LEFT' },
+    },
+    { files: [{ filename: 'src/new.ts', patch: '@@ -1,4 +0,0 @@\n-a\n-b\n-c\n-d' }], comment: {} },
+  ])(
+    'refuses unavailable or inapplicable ranges before any write %#',
+    async ({ files, comment }) => {
+      const comments = [
+        {
+          path: 'src/new.ts',
+          side: 'RIGHT' as const,
+          startLine: 2,
+          endLine: 4,
+          body: 'Inline.',
+          ...comment,
+        },
+      ] as import('@shared/github').PullRequestReviewComment[];
+      const { client, fetch } = setup(json(files));
+      await expect(client.submitPullRequestReview({ ...input, comments })).rejects.toMatchObject({
+        code: 'invalid-argument',
+      });
+      expect(fetch.mock.calls.some(([, init]) => init.method === 'POST')).toBe(false);
+    },
+  );
+
+  it('rechecks the live head after fetching diff patches and before writing', async () => {
+    const comments = [
+      { path: 'src/new.ts', side: 'RIGHT' as const, startLine: 2, endLine: 4, body: 'Inline.' },
+    ];
+    const { client, fetch } = setup(
+      json(reviewFiles),
+      json(pullRequest({ head: { ref: 'feature', sha: 'c'.repeat(40) } })),
+    );
+    await expect(client.submitPullRequestReview({ ...input, comments })).rejects.toMatchObject({
+      code: 'invalid-argument',
+    });
+    expect(fetch.mock.calls.some(([, init]) => init.method === 'POST')).toBe(false);
+  });
+
+  it.each(
+    [
+      [],
+      [{ path: 'src/new.ts', side: 'RIGHT', line: 4, start_line: 3 }],
+      [{ path: 'src/new.ts', side: 'LEFT', line: 4, start_line: 2 }],
+      [{ path: 'other.ts', side: 'RIGHT', line: 4, start_line: 2 }],
+      [{ path: 'src/new.ts', side: 'RIGHT', line: 4, start_line: 2, body: 'Other.' }],
+      [{ path: 'src/new.ts', side: 'RIGHT', line: 4, start_line: 2, commit_id: 'c'.repeat(40) }],
+      [{ path: 'src/new.ts', side: 'RIGHT', line: 4, start_line: 2, start_side: 'LEFT' }],
+      [{ path: 'src/new.ts', side: 'RIGHT', line: 4, start_line: 2, pull_request_review_id: 18 }],
+    ].map((overrides) => ({ overrides })),
+  )('rejects incomplete or mismatched inline readback %#', async ({ overrides }) => {
+    const comments = [
+      { path: 'src/new.ts', side: 'RIGHT' as const, startLine: 2, endLine: 4, body: 'Inline.' },
+    ];
+    const returned = overrides.map((override) => ({
+      id: 1,
+      body: 'Inline.',
+      start_side: 'RIGHT',
+      commit_id: input.commitId,
+      pull_request_review_id: review.id,
+      ...override,
+    }));
+    const { client, fetch } = setup(
+      json(reviewFiles),
+      json(pullRequest()),
+      json(review),
+      json(review),
+      json(returned),
+    );
+    await expect(client.submitPullRequestReview({ ...input, comments })).rejects.toMatchObject({
+      code: 'github-review-unverified',
+    });
+    expect(fetch.mock.calls.filter(([, init]) => init.method === 'POST')).toHaveLength(1);
+  });
+
+  it.each([
+    { id: 18 },
+    { commit_id: 'c'.repeat(40) },
+    { state: 'PENDING' },
+    { body: 'Other text' },
+  ])(
+    'reports an uncertain submission for a mismatched verification response %j',
+    async (override) => {
+      const { client, fetch } = setup(json(review), json({ ...review, ...override }));
+      await expect(client.submitPullRequestReview(input)).rejects.toMatchObject({
+        code: 'github-review-unverified',
+        message: expect.stringContaining('Do not resubmit'),
+      });
+      expect(fetch).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it('reports an uncertain submission when verification cannot be read', async () => {
+    const { client } = setup(json(review), new TypeError('fetch failed'));
+    await expect(client.submitPullRequestReview(input)).rejects.toMatchObject({
+      code: 'github-review-unverified',
+      message: expect.stringContaining('Do not resubmit'),
+    });
+  });
+
+  it('reports an uncertain submission when the write response is lost', async () => {
+    const { client, fetch } = setup(new TypeError('fetch failed'));
+    await expect(client.submitPullRequestReview(input)).rejects.toMatchObject({
+      code: 'github-review-unverified',
+    });
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it.each([0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1])(
+    'rejects an invalid created review id %s without fetching it',
+    async (id) => {
+      const { client, fetch } = setup(json({ ...review, id }), json({ ...review, id }));
+      await expect(client.submitPullRequestReview(input)).rejects.toMatchObject({
+        code: 'github-review-unverified',
+      });
+      expect(fetch).toHaveBeenCalledOnce();
+    },
+  );
+
+  it.each([
+    ['APPROVE', 'APPROVED', ''],
+    ['REQUEST_CHANGES', 'CHANGES_REQUESTED', 'Please fix the regression.'],
+  ] as const)(
+    'submits and verifies %s with the corresponding final state',
+    async (event, state, body) => {
+      const response = { ...review, state, body };
+      const { client, fetch } = setup(json(response), json(response));
+      await expect(
+        client.submitPullRequestReview({ ...input, event, body }),
+      ).resolves.toMatchObject({ state, body });
+      expect(JSON.parse(String(fetch.mock.calls[0]?.[1].body))).toEqual({
+        commit_id: input.commitId,
+        event,
+        body,
+      });
+    },
+  );
+
+  it.each([401, 403, 422, 429])('never retries a rejected review POST (%s)', async (status) => {
+    const { client, fetch, tokens } = setup(json({ message: 'Rejected' }, { status }));
+    await expect(client.submitPullRequestReview(input)).rejects.toMatchObject({
+      code: status === 401 ? 'github-unauthorized' : 'github-request-failed',
+    });
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(tokens.invalidate).not.toHaveBeenCalled();
+  });
+
+  it('explains write permissions when GitHub denies review submission', async () => {
+    const { client } = setup(
+      json({ message: 'Resource not accessible by personal access token' }, { status: 403 }),
+    );
+    await expect(client.submitPullRequestReview(input)).rejects.toMatchObject({
+      code: 'github-request-failed',
+      message: expect.stringContaining('Pull requests: write'),
+    });
+  });
+
+  it.each([500, 502, 503])('treats a server error after POST as uncertain (%s)', async (status) => {
+    const { client, fetch } = setup(json({ message: 'Server error' }, { status }));
+    await expect(client.submitPullRequestReview(input)).rejects.toMatchObject({
+      code: 'github-review-unverified',
+    });
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it('posts an explicit review and reads the exact created review before returning', async () => {
+    const { client, fetch } = setup(json(review, { status: 200 }), json(review));
+    await expect(client.submitPullRequestReview(input)).resolves.toEqual({
+      id: 17,
+      url: review.html_url,
+      state: 'COMMENTED',
+      body: input.body,
+      commitId: input.commitId,
+    });
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      'https://api.test/repos/octocat/hello-world/pulls/42/reviews',
+      'https://api.test/repos/octocat/hello-world/pulls/42/reviews/17',
+    ]);
+    expect(fetch.mock.calls[0]?.[1]).toMatchObject({
+      method: 'POST',
+      redirect: 'error',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer gho_token' },
+    });
+    expect(JSON.parse(String(fetch.mock.calls[0]?.[1].body))).toEqual({
+      commit_id: input.commitId,
+      event: 'COMMENT',
+      body: input.body,
+    });
+    expect(fetch.mock.calls[1]?.[1].method ?? 'GET').toBe('GET');
   });
 });
 

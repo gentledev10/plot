@@ -11,6 +11,11 @@ function setup(api: Partial<PlotApi> = {}) {
   const ipc: IpcMainLike = { handle: (channel, listener) => listeners.set(channel, listener) };
   const onUnexpectedError = vi.fn();
   const fullApi: PlotApi = {
+    getPullRequestReviewDraft: vi.fn(),
+    savePullRequestReviewDraft: vi.fn(),
+    recoverPullRequestReview: vi.fn(),
+    confirmPullRequestReviewRetry: vi.fn(),
+    validatePullRequestReviewComments: vi.fn(),
     listAccounts: vi.fn().mockResolvedValue({ accounts: [], browserSignIn: false }),
     switchAccount: vi.fn(),
     removeAccount: vi.fn(),
@@ -21,6 +26,7 @@ function setup(api: Partial<PlotApi> = {}) {
     cancelBrowserSignIn: vi.fn(),
     listInbox: vi.fn().mockResolvedValue({ reviewRequested: [], authored: [] }),
     getPullRequest: vi.fn(),
+    submitPullRequestReview: vi.fn(),
     listAccessibleRepositories: vi.fn(),
     findRepository: vi.fn(),
     countOpenPullRequests: vi.fn(),
@@ -90,6 +96,29 @@ describe('registerIpcHandlers', () => {
   it('registers a channel for every API method', () => {
     const { listeners } = setup();
     expect([...listeners.keys()].sort()).toEqual(IPC_METHODS.map((m) => `plot:${m}`).sort());
+  });
+
+  it('submits a validated GitHub review through its explicit channel', async () => {
+    const input = {
+      ref,
+      commitId: 'b'.repeat(40),
+      event: 'COMMENT' as const,
+      body: '  Reviewed.  ',
+    };
+    const review = {
+      id: 17,
+      url: 'https://github.com/octocat/hello-world/pull/42#pullrequestreview-17',
+      state: 'COMMENTED',
+      body: 'Reviewed.',
+      commitId: input.commitId,
+    };
+    const submitPullRequestReview = vi.fn().mockResolvedValue(review);
+    const { invoke, fromApp } = setup({ submitPullRequestReview });
+    await expect(invoke('plot:submitPullRequestReview', fromApp, input)).resolves.toEqual({
+      ok: true,
+      value: review,
+    });
+    expect(submitPullRequestReview).toHaveBeenCalledWith({ ...input, body: 'Reviewed.' });
   });
 
   it('wraps results in an ok response', async () => {

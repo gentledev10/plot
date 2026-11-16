@@ -1,6 +1,43 @@
 import type { Language } from './language';
 
 export const korean: Record<string, string> = {
+  Review: '리뷰',
+  Write: '작성',
+  'Markdown preview': '마크다운 미리 보기',
+  'Nothing to preview yet.': '아직 미리 볼 내용이 없습니다.',
+  'Images are not loaded in preview.': '미리 보기에서는 이미지를 불러오지 않습니다.',
+  'Add review comment': '리뷰 댓글 추가',
+  'Queued review comments': '대기 중인 리뷰 댓글',
+  'Inline comment': '인라인 댓글',
+  'Delete comment': '댓글 삭제',
+  'Queued comments refer to an older diff. Delete them and select the current code again.':
+    '대기 중인 댓글은 이전 변경 사항을 참조합니다. 댓글을 삭제하고 현재 코드를 다시 선택하세요.',
+  'Review pull request': '풀 리퀘스트 리뷰',
+  'Review action': '리뷰 방식',
+  'Leave feedback without approving or requesting changes.':
+    '승인이나 변경 요청 없이 의견을 남깁니다.',
+  'Approve these changes for merging.': '이 변경 사항을 병합할 수 있도록 승인합니다.',
+  'Request revisions before these changes are merged.':
+    '이 변경 사항이 병합되기 전에 수정을 요청합니다.',
+  Comment: '의견 남기기',
+  Approve: '승인',
+  'Request changes': '변경 요청',
+  'Review comment': '리뷰 의견',
+  'Submit review': '리뷰 제출',
+  'Submitting review…': '리뷰 제출 중…',
+  'View submitted review on GitHub': 'GitHub에서 제출한 리뷰 보기',
+  'You cannot approve your own pull request.': '자신의 풀 리퀘스트는 승인할 수 없습니다.',
+  'Could not verify the submitted review. Check GitHub before trying again.':
+    '제출한 리뷰를 확인하지 못했습니다. 다시 시도하기 전에 GitHub에서 확인하세요.',
+  'Could not submit review.': '리뷰를 제출하지 못했습니다.',
+  'This submits your review to GitHub, not an AI review.':
+    'AI 검토가 아니라 본인의 리뷰를 GitHub에 제출합니다.',
+  'Reviewing commit {commit}': '리뷰할 커밋: {commit}',
+  'The revision changed. Close and reopen Review before submitting.':
+    '리비전이 변경되었습니다. 리뷰를 닫았다가 다시 열고 변경 사항을 확인한 뒤 제출하세요.',
+  'Reviews can only be submitted to open pull requests.':
+    '열린 풀 리퀘스트에만 리뷰를 제출할 수 있습니다.',
+
   Back: '뒤로',
   Forward: '앞으로',
   Commands: '명령 검색',
@@ -819,6 +856,37 @@ export const korean: Record<string, string> = {
     '새 모델이 보이지 않으면 {tool}를 업데이트한 뒤 목록을 다시 불러와 보세요. 제공되는 모델은 계정에 따라 다릅니다.',
   'Claude Code 2.1.248 or later is required for read-only overviews. Update Claude Code, then check the installed tools again in Settings > AI overview.':
     '읽기 전용 AI 리뷰에는 Claude Code 2.1.248 이상이 필요합니다. 업데이트 후 설정 > AI 리뷰에서 설치된 도구를 다시 확인해 주세요.',
+  'Continue reviewing': '계속 검토하기',
+  'Show code': '코드 보기',
+  'Check on GitHub': 'GitHub에서 확인',
+  'Check submission status': '제출 상태 확인',
+  'I checked GitHub; allow retry': 'GitHub에서 확인했으므로 재시도 허용',
+  'Confirm allow retry': '재시도 허용 확인',
+  'Keep draft protected': '초안 보호 유지',
+  'Retrying can create a duplicate review. Confirm only after checking GitHub and finding no submitted review.':
+    '재시도하면 리뷰가 중복 제출될 수 있습니다. GitHub에서 제출된 리뷰가 없는 것을 확인한 경우에만 허용하세요.',
+  'Submission is still unverified. Check GitHub before allowing a retry.':
+    '제출 여부가 아직 확인되지 않았습니다. 재시도를 허용하기 전에 GitHub에서 확인하세요.',
+  'Could not check submission status. Your draft remains protected.':
+    '제출 상태를 확인하지 못했습니다. 초안은 계속 보호됩니다.',
+  'Could not allow retry. Your draft remains protected.':
+    '재시도를 허용하지 못했습니다. 초안은 계속 보호됩니다.',
+  'Previous submission verified. Your newer draft has been kept.':
+    '이전 제출을 확인했습니다. 새로 작성한 초안은 유지됩니다.',
+  'Could not restore review draft. Your saved draft has not been overwritten.':
+    '리뷰 초안을 불러오지 못했습니다. 저장된 초안은 덮어쓰지 않았습니다.',
+  'Could not save review draft. Keep this window open and copy your text before leaving.':
+    '리뷰 초안을 저장하지 못했습니다. 창을 열어 두고 나가기 전에 작성한 내용을 복사하세요.',
+  'Could not validate comment ranges. Try checking again.':
+    '댓글 범위를 확인하지 못했습니다. 다시 시도를 눌러 확인하세요.',
+  'Could not validate selected ranges. Select the code again to retry.':
+    '선택한 범위를 확인하지 못했습니다. 코드를 다시 선택해 재시도하세요.',
+  'Add a summary to request changes.': '변경을 요청하려면 요약을 작성하세요.',
+  'Add a comment for this range.': '이 범위에 댓글을 작성하세요.',
+  'Checking comment ranges…': '댓글 범위 확인 중…',
+  '{queued} queued + {selected} selected exceeds the 50-comment limit.':
+    '대기 중 {queued}개 + 선택한 {selected}개가 댓글 50개 제한을 초과합니다.',
+  '{selected} selected · {queued}/50 queued': '선택 {selected}개 · 대기 {queued}/50개',
 };
 
 export function createTranslator(language: Language) {

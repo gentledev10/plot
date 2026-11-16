@@ -13,6 +13,7 @@ import { Avatar } from '../../components/Avatar';
 import { StatusMessage } from '../../components/StatusMessage';
 import { useCommand } from '../keymap/KeymapProvider';
 import { useT } from '../language/LanguageProvider';
+import { HumanReview } from './HumanReview';
 import styles from './PullRequestHeader.module.css';
 import { usePullRequest } from './queries';
 
@@ -62,6 +63,7 @@ function Header({ pull }: { pull: PullRequestDetail }) {
           {t('Open on GitHub ')}
           <ExternalLink size={12} />
         </a>
+        <HumanReview pull={pull} />
       </div>
       <h1 className={styles.title}>{pull.title}</h1>
       <div className={styles.details}>

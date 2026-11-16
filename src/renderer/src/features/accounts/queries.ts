@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useApi } from '../../app/providers';
 import { PlotError } from '../../lib/api';
 
+export const ACCOUNT_CHANGE_KEY = ['accounts-change'] as const;
+
 export const accountKeys = {
   list: ['accounts'] as const,
 };
@@ -29,18 +31,22 @@ export function useAccountActions() {
   const refresh = useRefreshAfterAccountChange();
   return {
     switchAccount: useMutation({
+      mutationKey: ACCOUNT_CHANGE_KEY,
       mutationFn: (id: string) => api.switchAccount(id),
       onSuccess: refresh,
     }),
     removeAccount: useMutation({
+      mutationKey: ACCOUNT_CHANGE_KEY,
       mutationFn: (id: string) => api.removeAccount(id),
       onSuccess: refresh,
     }),
     signInWithToken: useMutation({
+      mutationKey: ACCOUNT_CHANGE_KEY,
       mutationFn: (input: TokenSignIn) => api.signInWithToken(input),
       onSuccess: refresh,
     }),
     signInWithGitHubCli: useMutation({
+      mutationKey: ACCOUNT_CHANGE_KEY,
       mutationFn: (host: string) => api.signInWithGitHubCli(host),
       onSuccess: refresh,
     }),
@@ -69,6 +75,11 @@ export function copyText(text: string): Promise<boolean> {
 export function useBrowserSignIn(onSignedIn?: (account: Account) => void) {
   const api = useApi();
   const refresh = useRefreshAfterAccountChange();
+  const finish = useMutation({
+    mutationKey: ACCOUNT_CHANGE_KEY,
+    mutationFn: (id: string) => api.finishBrowserSignIn(id),
+    onSuccess: refresh,
+  });
   const [state, setState] = useState<BrowserSignInState>({ step: 'idle' });
   const active = useRef<string | undefined>(undefined);
   const latestOnSignedIn = useRef(onSignedIn);
@@ -96,13 +107,12 @@ export function useBrowserSignIn(onSignedIn?: (account: Account) => void) {
       }
       setState({ step: 'waiting', signIn, codeCopied });
       window.open(signInPageUrl(signIn), '_blank', 'noreferrer');
-      const account = await api.finishBrowserSignIn(id);
+      const account = await finish.mutateAsync(id);
       if (active.current !== id) {
         return;
       }
       active.current = undefined;
       setState({ step: 'idle' });
-      await refresh();
       latestOnSignedIn.current?.(account);
     } catch (error) {
       if (id !== undefined && active.current !== id) {

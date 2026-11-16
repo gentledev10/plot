@@ -3,8 +3,11 @@ import type {
   PullRequestDetail,
   PullRequestPage,
   PullRequestRef,
+  PullRequestReview,
+  PullRequestReviewComment,
   PullRequestSummary,
   RepositoryRef,
+  SubmitPullRequestReview,
 } from '@shared/github';
 import { apiBaseUrl } from '@shared/hosts';
 import { AppError } from '../errors';
@@ -12,10 +15,13 @@ import {
   toGitHubUser,
   toMergeBase,
   toPullRequestDetail,
+  toPullRequestReview,
   toPullRequestSummaryFromList,
   toPullRequestSummaryFromSearch,
   toRepositoryRef,
 } from './mappers';
+import { assertReviewRanges } from './review-diff';
+import { reviewContent } from './review-input';
 import type { TokenProvider } from './token';
 
 export interface GitHubClient {
@@ -23,6 +29,16 @@ export interface GitHubClient {
   searchPullRequests(query: string, limit: number): Promise<PullRequestSummary[]>;
   searchPullRequestPage(query: string, page: number, perPage: number): Promise<PullRequestPage>;
   getPullRequest(ref: PullRequestRef): Promise<PullRequestDetail>;
+  submitPullRequestReview(
+    input: SubmitPullRequestReview,
+    created?: (id: number) => Promise<void>,
+  ): Promise<PullRequestReview>;
+  verifyPullRequestReview(input: SubmitPullRequestReview, id: number): Promise<PullRequestReview>;
+  validatePullRequestReviewComments(input: {
+    ref: PullRequestRef;
+    commitId: string;
+    comments: PullRequestReviewComment[];
+  }): Promise<{ index: number; message: string }[]>;
   getMergeBase(ref: PullRequestRef, base: string, head: string): Promise<string>;
   listRepositories(limit: number): Promise<RepositoryRef[]>;
   getRepository(ref: RepositoryRef): Promise<RepositoryRef>;
@@ -47,12 +63,14 @@ export function createGitHubClient({
   host,
   apiUrl = apiBaseUrl(host),
 }: GitHubClientOptions): GitHubClient {
-  async function send(path: string, isRetry = false): Promise<Response> {
+  async function send(path: string, isRetry = false, init: RequestInit = {}): Promise<Response> {
     const token = await tokens.getToken();
     let response: Response;
     try {
       response = await fetch(`${apiUrl}${path}`, {
+        ...init,
         headers: {
+          ...init.headers,
           Accept: 'application/vnd.github+json',
           Authorization: `Bearer ${token}`,
           'User-Agent': userAgent,
@@ -60,16 +78,30 @@ export function createGitHubClient({
         },
       });
     } catch (error) {
+      if (init.method === 'POST') throw unverifiedReview(error);
       throw new AppError('network', `Could not reach ${host}. Check your connection.`, {
         cause: error,
       });
     }
-    if (response.status === 401 && !isRetry) {
+    if (response.status === 401 && !isRetry && init.method !== 'POST') {
       tokens.invalidate(token);
       return send(path, true);
     }
     if (!response.ok) {
-      throw await toAppError(response);
+      if (init.method === 'POST' && response.status >= 500) throw unverifiedReview(undefined);
+      const error = await toAppError(response);
+      if (
+        init.method === 'POST' &&
+        response.status === 403 &&
+        error.code === 'github-request-failed'
+      ) {
+        throw new AppError(
+          error.code,
+          `${error.message} Review submission requires repository access and Pull requests: write permission for fine-grained tokens (or the repo scope for classic tokens on private repositories). Check Settings > Accounts and organization policies.`,
+          { cause: error },
+        );
+      }
+      throw error;
     }
     return response;
   }
@@ -103,6 +135,83 @@ export function createGitHubClient({
     };
   }
 
+  async function verifyReview(input: SubmitPullRequestReview, id: number) {
+    const { body, comments } = reviewContent(input);
+    const path = `${repositoryPath(input.ref)}/pulls/${input.ref.number}/reviews`;
+    const verified = toPullRequestReview(await request(`${path}/${id}`));
+    const expectedState = {
+      COMMENT: 'COMMENTED',
+      APPROVE: 'APPROVED',
+      REQUEST_CHANGES: 'CHANGES_REQUESTED',
+    }[input.event];
+    if (
+      verified.id !== id ||
+      verified.commitId !== input.commitId ||
+      verified.state !== expectedState ||
+      verified.body !== body
+    ) {
+      throw new Error('Review verification did not match the submission.');
+    }
+    if (comments?.length) {
+      const readback = await send(`${path}/${id}/comments?per_page=100`);
+      const returned: unknown = await readback.json();
+      if (readback.headers.get('link')?.includes('rel="next"')) {
+        throw new Error('Inline review comment verification was incomplete.');
+      }
+      verifyInlineComments(returned, comments, input.commitId, id);
+    }
+    return verified;
+  }
+
+  async function validateComments(input: {
+    ref: PullRequestRef;
+    commitId: string;
+    comments: PullRequestReviewComment[];
+  }) {
+    const comments =
+      reviewContent({ event: 'COMMENT', body: '', comments: input.comments }, true).comments ?? [];
+    const pullPath = `${repositoryPath(input.ref)}/pulls/${input.ref.number}`;
+    const patches = new Map<string, unknown>();
+    const unmatched = new Set(comments.map((comment) => comment.path));
+    for (let page = 1; page <= 30 && unmatched.size; page++) {
+      const files: unknown = await request(`${pullPath}/files?per_page=100&page=${page}`);
+      if (!Array.isArray(files) || files.length > 100)
+        throw new AppError(
+          'invalid-argument',
+          'GitHub diff files are unavailable. Refresh before reviewing.',
+        );
+      for (const raw of files) {
+        const file = raw as Record<string, unknown> | null;
+        if (file && typeof file.filename === 'string' && unmatched.has(file.filename)) {
+          patches.set(file.filename, file.patch);
+          unmatched.delete(file.filename);
+        }
+      }
+      if (files.length < 100) break;
+    }
+    const errors: { index: number; message: string }[] = [];
+    comments.forEach((comment, index) => {
+      try {
+        assertReviewRanges(patches.get(comment.path), [comment]);
+      } catch (error) {
+        errors.push({
+          index,
+          message: `${comment.path} (${comment.side} ${comment.startLine}-${comment.endLine}): ${(error as Error).message}`,
+        });
+      }
+    });
+    if (errors.length) return errors;
+    const latest = toPullRequestDetail(await request(pullPath), input.ref);
+    if (latest.state !== 'open' || latest.head.sha !== input.commitId) {
+      return comments.map((_, index) => ({
+        index,
+        message:
+          'The pull request changed. Refresh and review the latest changes before submitting.',
+      }));
+    }
+    return errors;
+  }
+
   return {
     async getViewer() {
       return toGitHubUser(await request('/user'));
@@ -116,6 +225,56 @@ export function createGitHubClient({
 
     async getPullRequest(ref) {
       return toPullRequestDetail(await request(`${repositoryPath(ref)}/pulls/${ref.number}`), ref);
+    },
+
+    validatePullRequestReviewComments: validateComments,
+
+    verifyPullRequestReview: verifyReview,
+
+    async submitPullRequestReview(input, createdCallback) {
+      const { body, comments } = reviewContent(input);
+      const path = `${repositoryPath(input.ref)}/pulls/${input.ref.number}/reviews`;
+      if (comments?.length) {
+        const errors = await validateComments({ ...input, comments });
+        if (errors.length)
+          throw new AppError('invalid-argument', errors.map((error) => error.message).join('\n'));
+      }
+      const response = await send(path, false, {
+        method: 'POST',
+        redirect: 'error',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          commit_id: input.commitId,
+          event: input.event,
+          body,
+          ...(comments?.length
+            ? {
+                comments: comments.map((comment) => ({
+                  path: comment.path,
+                  side: comment.side,
+                  line: comment.endLine,
+                  body: comment.body,
+                  ...(comment.startLine !== comment.endLine
+                    ? {
+                        start_line: comment.startLine,
+                        start_side: comment.side,
+                      }
+                    : {}),
+                })),
+              }
+            : {}),
+        }),
+      });
+      try {
+        const created = (await response.json()) as { id?: unknown };
+        if (!Number.isSafeInteger(created?.id) || Number(created.id) < 1)
+          throw new Error('GitHub did not return a safe created review ID.');
+        const id = Number(created.id);
+        await createdCallback?.(id);
+        return await verifyReview(input, id);
+      } catch (error) {
+        throw unverifiedReview(error);
+      }
     },
 
     async getMergeBase(ref, base, head) {
@@ -168,6 +327,53 @@ export function createGitHubClient({
       return pulls[0] === undefined ? null : toPullRequestSummaryFromList(pulls[0], host);
     },
   };
+}
+
+function verifyInlineComments(
+  value: unknown,
+  expected: PullRequestReviewComment[],
+  commitId: string,
+  reviewId: number,
+): void {
+  if (!Array.isArray(value) || value.length !== expected.length) {
+    throw new Error('Inline review comment count did not match.');
+  }
+  const remaining = [...expected];
+  const ids = new Set<number>();
+  for (const raw of value) {
+    if (!raw || typeof raw !== 'object') throw new Error('Invalid inline review comment.');
+    const comment = raw as Record<string, unknown>;
+    if (
+      !Number.isSafeInteger(comment.id) ||
+      Number(comment.id) < 1 ||
+      ids.has(Number(comment.id)) ||
+      comment.commit_id !== commitId ||
+      comment.pull_request_review_id !== reviewId ||
+      comment.in_reply_to_id != null
+    )
+      throw new Error('Inline review comment identity did not match.');
+    ids.add(Number(comment.id));
+    const index = remaining.findIndex(
+      (expected) =>
+        comment.path === expected.path &&
+        comment.side === expected.side &&
+        comment.line === expected.endLine &&
+        comment.body === expected.body &&
+        (expected.startLine === expected.endLine
+          ? comment.start_line == null && comment.start_side == null
+          : comment.start_line === expected.startLine && comment.start_side === expected.side),
+    );
+    if (index < 0) throw new Error('Inline review comment did not match the submission.');
+    remaining.splice(index, 1);
+  }
+}
+
+function unverifiedReview(cause: unknown): AppError {
+  return new AppError(
+    'github-review-unverified',
+    'GitHub may have received your review, but Plot could not verify it. Do not resubmit before checking the pull request on GitHub.',
+    { cause },
+  );
 }
 
 function repositoryPath({ owner, repo }: RepositoryRef): string {

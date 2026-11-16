@@ -9,9 +9,13 @@ import type {
   PullRequestDetail,
   PullRequestPage,
   PullRequestRef,
+  PullRequestReview,
+  PullRequestReviewComment,
+  PullRequestReviewDraft,
   PullRequestSummary,
   RepositoryPullRequestQuery,
   RepositoryRef,
+  SubmitPullRequestReview,
 } from './github';
 import type { LocalDiff, LocalHistory, LocalRepository, LocalStatus, LocalTarget } from './local';
 import type { ReviewStatus } from './review';
@@ -33,6 +37,19 @@ export interface PlotApi {
   cancelBrowserSignIn(id: string): Promise<void>;
   listInbox(): Promise<Inbox>;
   getPullRequest(ref: PullRequestRef): Promise<PullRequestDetail>;
+  submitPullRequestReview(input: SubmitPullRequestReview): Promise<PullRequestReview>;
+  getPullRequestReviewDraft(ref: PullRequestRef): Promise<PullRequestReviewDraft | null>;
+  savePullRequestReviewDraft(
+    ref: PullRequestRef,
+    draft: PullRequestReviewDraft | null,
+  ): Promise<void>;
+  validatePullRequestReviewComments(input: {
+    ref: PullRequestRef;
+    commitId: string;
+    comments: PullRequestReviewComment[];
+  }): Promise<{ index: number; message: string }[]>;
+  recoverPullRequestReview(ref: PullRequestRef): Promise<PullRequestReview | null>;
+  confirmPullRequestReviewRetry(ref: PullRequestRef): Promise<void>;
   listAccessibleRepositories(): Promise<RepositoryRef[]>;
   findRepository(ref: RepositoryRef): Promise<RepositoryRef>;
   countOpenPullRequests(ref: RepositoryRef): Promise<number>;
@@ -92,6 +109,12 @@ const METHODS: Record<IpcMethod, true> = {
   cancelBrowserSignIn: true,
   listInbox: true,
   getPullRequest: true,
+  submitPullRequestReview: true,
+  getPullRequestReviewDraft: true,
+  savePullRequestReviewDraft: true,
+  validatePullRequestReviewComments: true,
+  recoverPullRequestReview: true,
+  confirmPullRequestReviewRetry: true,
   listAccessibleRepositories: true,
   findRepository: true,
   countOpenPullRequests: true,

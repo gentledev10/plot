@@ -43,6 +43,7 @@ import { createGitHubClient } from './github/client';
 import { createConnections } from './github/connections';
 import { type OAuthClient, refreshTokens } from './github/oauth';
 import { GITHUB_OAUTH_CLIENT_ID, GITHUB_OAUTH_CLIENT_SECRET } from './github/oauth-app';
+import { createReviewSubmissionStore } from './github/review-store';
 import { createGhTokenProvider, storedTokens, type TokenProvider } from './github/token';
 import { argumentParsers } from './ipc/arguments';
 import { registerIpcHandlers } from './ipc/register';
@@ -212,7 +213,10 @@ function createApi(): PlotApi {
       gitHubCliTokens: (host) => createGhTokenProvider(runCommand, { host }),
       browserSignIn: oauthApp,
     }),
-    ...createGitHubService(connections),
+    ...createGitHubService(
+      connections,
+      createReviewSubmissionStore(join(userData, 'human-review-drafts')),
+    ),
     ...createDiffService({ connections, repositories }),
     ...reviews,
     ...reviewActivities,

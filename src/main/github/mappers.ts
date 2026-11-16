@@ -2,6 +2,7 @@ import type {
   GitHubUser,
   PullRequestDetail,
   PullRequestRef,
+  PullRequestReview,
   PullRequestState,
   PullRequestSummary,
   RepositoryRef,
@@ -63,6 +64,20 @@ export function toPullRequestDetail(value: unknown, ref: PullRequestRef): PullRe
     additions: number(pull.additions, 'additions'),
     deletions: number(pull.deletions, 'deletions'),
     changedFiles: number(pull.changed_files, 'changed_files'),
+  };
+}
+
+export function toPullRequestReview(value: unknown): PullRequestReview {
+  const review = object(value, 'review');
+  if (!Number.isSafeInteger(review.id) || Number(review.id) < 1) {
+    throw unexpected('review.id');
+  }
+  return {
+    id: number(review.id, 'review.id'),
+    url: string(review.html_url, 'review.html_url'),
+    state: string(review.state, 'review.state'),
+    body: string(review.body, 'review.body'),
+    commitId: string(review.commit_id, 'review.commit_id'),
   };
 }
 

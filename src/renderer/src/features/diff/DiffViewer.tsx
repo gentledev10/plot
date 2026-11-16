@@ -16,6 +16,7 @@ import {
 import styles from './DiffViewer.module.css';
 import { languageForPath } from './language';
 import { monaco } from './monaco';
+import { selectedReviewRanges } from './review-selections';
 import './diff-colors.css';
 
 export interface ChangePosition {
@@ -54,6 +55,7 @@ interface DiffViewerProps {
   ref?: Ref<DiffViewerHandle>;
   focusRanges?: { original: ReviewRange[]; modified: ReviewRange[] };
   onCodeSelection?(selection: ReviewCodeSelection | undefined): void;
+  onCodeSelections?(selections: ReviewCodeSelection[]): void;
 }
 
 const EDITOR_OPTIONS: monaco.editor.IStandaloneDiffEditorConstructionOptions = {
@@ -98,6 +100,7 @@ export function DiffViewer({
   ref,
   focusRanges,
   onCodeSelection,
+  onCodeSelections,
 }: DiffViewerProps) {
   const container = useRef<HTMLDivElement>(null);
   const editorRef = useRef<monaco.editor.IStandaloneDiffEditor | null>(null);
@@ -108,8 +111,22 @@ export function DiffViewer({
   const pendingRestore = useRef(restore);
   const diffReady = useRef(false);
   const pendingJump = useRef(initialChange);
-  const latest = useRef({ settings, onChangesComputed, onReveal, onCodeSelection, path });
-  latest.current = { settings, onChangesComputed, onReveal, onCodeSelection, path };
+  const latest = useRef({
+    settings,
+    onChangesComputed,
+    onReveal,
+    onCodeSelection,
+    onCodeSelections,
+    path,
+  });
+  latest.current = {
+    settings,
+    onChangesComputed,
+    onReveal,
+    onCodeSelection,
+    onCodeSelections,
+    path,
+  };
   const { theme, colors, appearance } = useAppearance();
   const { family, size } = appearance.codeFont;
 
@@ -175,7 +192,11 @@ export function DiffViewer({
     const selections = (['original', 'modified'] as const).map((side) => {
       const source = side === 'original' ? editor.getOriginalEditor() : editor.getModifiedEditor();
       return source.onDidChangeCursorSelection((event) => {
-        if (event.source === 'api') return;
+        if (event.source === 'api') {
+          latest.current.onCodeSelections?.([]);
+          return;
+        }
+        latest.current.onCodeSelections?.(selectedReviewRanges(source, latest.current.path, side));
         const range = event.selection;
         const endLine =
           range.endLineNumber -

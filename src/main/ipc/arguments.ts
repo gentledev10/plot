@@ -15,6 +15,7 @@ import {
   type PullRequestRef,
   type RepositoryPullRequestQuery,
   type RepositoryRef,
+  type SubmitPullRequestReview,
 } from '@shared/github';
 import { isHost } from '@shared/hosts';
 import type { IpcMethod, PlotApi } from '@shared/ipc';
@@ -30,6 +31,7 @@ import { isRepositoryRef } from '@shared/repository-ref';
 import type { ReviewQuestionRequest, ReviewVerificationRequest } from '@shared/review-activity';
 import { type ExecutionRequest, NODE_TEST_PATH } from '@shared/review-execution';
 import { AppError } from '../errors';
+import { reviewContent, reviewDraft } from '../github/review-input';
 
 export type ArgumentParsers = {
   [K in IpcMethod]: (args: readonly unknown[]) => Parameters<PlotApi[K]>;
@@ -49,6 +51,25 @@ export const argumentParsers: ArgumentParsers = {
   cancelBrowserSignIn: ([id]) => [signInId(id)],
   listInbox: () => [],
   getPullRequest: ([ref]) => [pullRequestRef(ref)],
+  submitPullRequestReview: ([input]) => [submitPullRequestReview(input)],
+  getPullRequestReviewDraft: ([ref]) => [pullRequestRef(ref)],
+  savePullRequestReviewDraft: ([ref, draft]) => [pullRequestRef(ref), reviewDraft(draft)],
+  recoverPullRequestReview: ([ref]) => [pullRequestRef(ref)],
+  confirmPullRequestReviewRetry: ([ref]) => [pullRequestRef(ref)],
+  validatePullRequestReviewComments: ([input]) => {
+    const raw = (input ?? {}) as Record<string, unknown>;
+    if (!Array.isArray(raw.comments))
+      throw new AppError('invalid-argument', 'Expected up to 50 review ranges.');
+    return [
+      {
+        ref: pullRequestRef(raw.ref),
+        commitId: objectId(raw.commitId),
+        comments:
+          reviewContent({ event: 'COMMENT', body: '', comments: raw.comments }, true).comments ??
+          [],
+      },
+    ];
+  },
   listAccessibleRepositories: () => [],
   findRepository: ([ref]) => [repositoryRef(ref)],
   countOpenPullRequests: ([ref]) => [repositoryRef(ref)],
@@ -99,6 +120,15 @@ export const argumentParsers: ArgumentParsers = {
   readLocalBlob: ([id, blob]) => [localRepositoryId(id), objectId(blob)],
   readLocalFile: ([id, path]) => [localRepositoryId(id), relativePath(path)],
 };
+
+function submitPullRequestReview(value: unknown): SubmitPullRequestReview {
+  const { ref, commitId, event, body, comments } = (value ?? {}) as Record<string, unknown>;
+  return {
+    ref: pullRequestRef(ref),
+    commitId: objectId(commitId),
+    ...reviewContent({ event, body, comments }),
+  };
+}
 
 function executionRequest(value: unknown): ExecutionRequest {
   const scope = reviewScope(value);

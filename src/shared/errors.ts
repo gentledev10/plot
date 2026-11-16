@@ -12,6 +12,7 @@ export type ErrorCode =
   | 'github-not-found'
   | 'github-rate-limited'
   | 'github-request-failed'
+  | 'github-review-unverified'
   | 'network'
   | 'not-a-repository'
   | 'git-not-installed'

@@ -27,10 +27,13 @@ function summary(number: number): PullRequestSummary {
 
 function fakeClient(overrides: Partial<GitHubClient> = {}): GitHubClient {
   return {
+    verifyPullRequestReview: vi.fn(),
+    validatePullRequestReviewComments: vi.fn().mockResolvedValue([]),
     getViewer: vi.fn().mockResolvedValue(user),
     searchPullRequests: vi.fn().mockResolvedValue([]),
     searchPullRequestPage: vi.fn().mockResolvedValue({ pullRequests: [], total: 0 }),
     getPullRequest: vi.fn(),
+    submitPullRequestReview: vi.fn(),
     getMergeBase: vi.fn(),
     listRepositories: vi.fn().mockResolvedValue([]),
     getRepository: vi.fn(),
@@ -72,6 +75,126 @@ describe('getPullRequest', () => {
     await expect(service.getPullRequest(ref)).resolves.toEqual({ title: 'x' });
     await expect(
       service.getPullRequest({ ...ref, host: 'github.example.com' }),
+    ).rejects.toMatchObject({ code: 'github-no-account' });
+  });
+});
+
+describe('submitPullRequestReview', () => {
+  const ref = summary(42).ref;
+  const input = { ref, commitId: 'b'.repeat(40), event: 'COMMENT' as const, body: 'Reviewed.' };
+  function reviewClient(overrides: Partial<GitHubClient> = {}) {
+    return fakeClient({
+      getPullRequest: vi.fn().mockResolvedValue({ ...summary(42), head: { sha: input.commitId } }),
+      submitPullRequestReview: vi.fn().mockResolvedValue({ id: 17 }),
+      ...overrides,
+    });
+  }
+
+  it('rejects unsafe inline content before selecting an account or refreshing the pull request', async () => {
+    const client = reviewClient();
+    const connections = fakeConnections(client);
+    const service = createGitHubService(connections);
+    await expect(
+      service.submitPullRequestReview({
+        ...input,
+        comments: [{ path: '../escape.ts', side: 'RIGHT', startLine: 1, endLine: 2, body: 'Text' }],
+      }),
+    ).rejects.toMatchObject({ code: 'invalid-argument' });
+    expect(client.getPullRequest).not.toHaveBeenCalled();
+    expect(client.submitPullRequestReview).not.toHaveBeenCalled();
+  });
+
+  it.each([{ state: 'closed' }, { state: 'merged' }, { head: { sha: 'c'.repeat(40) } }])(
+    'rejects a no longer reviewable revision %j before writing',
+    async (override) => {
+      const client = reviewClient({
+        getPullRequest: vi
+          .fn()
+          .mockResolvedValue({ ...summary(42), head: { sha: input.commitId }, ...override }),
+      });
+      const service = createGitHubService(fakeConnections(client));
+      await expect(service.submitPullRequestReview(input)).rejects.toMatchObject({
+        code: 'invalid-argument',
+      });
+      expect(client.submitPullRequestReview).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['APPROVE', 'REQUEST_CHANGES'] as const)(
+    'rejects self %s using the selected account identity',
+    async (event) => {
+      const client = reviewClient();
+      const service = createGitHubService(
+        fakeConnections(client, {
+          id: 'github.com/OCTOCAT',
+          host: 'github.com',
+          login: 'OCTOCAT',
+          avatarUrl: '',
+          method: 'token',
+        }),
+      );
+      await expect(service.submitPullRequestReview({ ...input, event })).rejects.toMatchObject({
+        code: 'invalid-argument',
+        message: expect.stringContaining('own pull request'),
+      });
+      expect(client.submitPullRequestReview).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([false, true])(
+    'locks the PR before asynchronous work and releases after settlement (failure=%s)',
+    async (fail) => {
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let reads = 0;
+      const client = reviewClient({
+        getPullRequest: vi.fn(async () => {
+          if (++reads === 1) await gate;
+          if (fail) throw new AppError('network', 'Offline.');
+          return { ...summary(42), head: { sha: input.commitId } } as Awaited<
+            ReturnType<GitHubClient['getPullRequest']>
+          >;
+        }),
+      });
+      const service = createGitHubService(fakeConnections(client));
+      const first = service.submitPullRequestReview(input);
+      const settled = first.catch((error: unknown) => error);
+      try {
+        await expect(
+          service.submitPullRequestReview({
+            ...input,
+            ref: { ...ref, owner: 'OctoCat', repo: 'HELLO-world' },
+          }),
+        ).rejects.toMatchObject({
+          code: 'invalid-argument',
+          message: expect.stringContaining('already being submitted'),
+        });
+      } finally {
+        release();
+        await settled;
+      }
+      if (fail)
+        await expect(service.submitPullRequestReview(input)).rejects.toMatchObject({
+          code: 'network',
+        });
+      else await expect(service.submitPullRequestReview(input)).resolves.toEqual({ id: 17 });
+      expect(client.submitPullRequestReview).toHaveBeenCalledTimes(fail ? 0 : 2);
+    },
+  );
+
+  it('refreshes the pull request with its host account before submitting', async () => {
+    const client = reviewClient();
+    const service = createGitHubService(fakeConnections(client));
+    await expect(service.submitPullRequestReview(input)).resolves.toEqual({ id: 17 });
+    expect(client.getPullRequest).toHaveBeenCalledWith(ref);
+    expect(client.submitPullRequestReview).toHaveBeenCalledWith(input, expect.any(Function));
+    expect(vi.mocked(client.getPullRequest).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(client.submitPullRequestReview).mock.invocationCallOrder[0] ?? 0,
+    );
+    await expect(
+      service.submitPullRequestReview({ ...input, ref: { ...ref, host: 'github.example.com' } }),
     ).rejects.toMatchObject({ code: 'github-no-account' });
   });
 });

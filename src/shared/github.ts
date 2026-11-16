@@ -13,6 +13,42 @@ export interface PullRequestRef extends RepositoryRef {
   number: number;
 }
 
+export type PullRequestReviewEvent = 'COMMENT' | 'APPROVE' | 'REQUEST_CHANGES';
+
+export interface PullRequestReviewComment {
+  path: string;
+  side: 'LEFT' | 'RIGHT';
+  startLine: number;
+  endLine: number;
+  body: string;
+}
+
+export interface PullRequestReviewDraft {
+  commitId: string;
+  snapshot: string;
+  body: string;
+  event: PullRequestReviewEvent;
+  comments: PullRequestReviewComment[];
+  stale: boolean;
+  uncertain?: boolean;
+}
+
+export interface SubmitPullRequestReview {
+  ref: PullRequestRef;
+  commitId: string;
+  event: PullRequestReviewEvent;
+  body?: string;
+  comments?: PullRequestReviewComment[];
+}
+
+export interface PullRequestReview {
+  id: number;
+  url: string;
+  state: string;
+  body: string;
+  commitId: string;
+}
+
 export type PullRequestState = 'open' | 'closed' | 'merged';
 
 export interface PullRequestSummary {

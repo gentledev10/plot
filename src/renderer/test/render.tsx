@@ -1,3 +1,4 @@
+import type { PullRequestReviewDraft } from '@shared/github';
 import type { MenuCommandListener, PlotApi } from '@shared/ipc';
 import { QueryClient } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
@@ -10,6 +11,7 @@ function notStubbed(method: string) {
 }
 
 export function fakeApi(overrides: Partial<PlotApi> = {}): PlotApi {
+  const drafts = new Map<string, PullRequestReviewDraft>();
   return {
     listAccounts: notStubbed('listAccounts'),
     switchAccount: notStubbed('switchAccount'),
@@ -21,6 +23,15 @@ export function fakeApi(overrides: Partial<PlotApi> = {}): PlotApi {
     cancelBrowserSignIn: vi.fn().mockResolvedValue(undefined),
     listInbox: notStubbed('listInbox'),
     getPullRequest: notStubbed('getPullRequest'),
+    submitPullRequestReview: notStubbed('submitPullRequestReview'),
+    getPullRequestReviewDraft: vi.fn(async (ref) => drafts.get(JSON.stringify(ref)) ?? null),
+    savePullRequestReviewDraft: vi.fn(async (ref, draft) => {
+      if (draft) drafts.set(JSON.stringify(ref), structuredClone(draft));
+      else drafts.delete(JSON.stringify(ref));
+    }),
+    validatePullRequestReviewComments: vi.fn().mockResolvedValue([]),
+    recoverPullRequestReview: vi.fn().mockResolvedValue(null),
+    confirmPullRequestReviewRetry: vi.fn().mockResolvedValue(undefined),
     listAccessibleRepositories: vi.fn().mockResolvedValue([]),
     findRepository: notStubbed('findRepository'),
     countOpenPullRequests: vi.fn().mockResolvedValue(0),

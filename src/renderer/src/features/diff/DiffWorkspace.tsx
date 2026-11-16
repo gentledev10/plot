@@ -1,6 +1,8 @@
+import type { PullRequestReviewComment } from '@shared/github';
 import type { ReviewCodeSelection, ReviewUnitFile } from '@shared/review-unit';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocationBridge } from '../../app/location-history';
+import { useApi } from '../../app/providers';
 import { StatusMessage } from '../../components/StatusMessage';
 import { usePreference } from '../../lib/preferences';
 import { buildFileTree, filesInTreeOrder } from '../files/file-tree';
@@ -36,6 +38,11 @@ interface DiffWorkspaceProps extends WorkspaceSelection {
   scopeTitle?: string;
   showScopeExit?: boolean;
   onAskCode?(selection: ReviewCodeSelection): void;
+  onReviewCode?(selections: ReviewCodeSelection[]): void;
+  reviewCodeDisabled?: boolean;
+  reviewCommentCount?: number;
+  reviewComments?: PullRequestReviewComment[];
+  reviewCommitId?: string;
   comparisonStamp?: string;
 }
 const DEFAULT_SETTINGS: DiffSettings = {
@@ -63,9 +70,15 @@ export function DiffWorkspace({
   scopeTitle,
   showScopeExit = true,
   onAskCode,
+  onReviewCode,
+  reviewCodeDisabled,
+  reviewCommentCount = 0,
+  reviewComments,
+  reviewCommitId,
   comparisonStamp,
 }: DiffWorkspaceProps) {
   const t = useT();
+  const api = useApi();
   const location = useLocationBridge();
   const diff = useTargetDiff(target);
   const files = useMemo(() => {
@@ -81,9 +94,67 @@ export function DiffWorkspace({
     if (current && current.path !== selectedPath) onSelectPath(current.path);
   }, [current, selectedPath, onSelectPath]);
   const [codeSelection, setCodeSelection] = useState<ReviewCodeSelection>();
+  const [codeSelections, setCodeSelections] = useState<ReviewCodeSelection[]>([]);
   const sourceKey = targetKey(target);
+  const diffStamp = JSON.stringify(diff.data);
+  const selectedReviewKey = JSON.stringify([
+    sourceKey,
+    diffStamp,
+    codeSelections,
+    reviewComments,
+    reviewCommitId,
+  ]);
+  const [preflight, setPreflight] = useState<{ key: string; messages: string[] }>();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the serialized key captures exact target, diff and all ranges without callback identity churn
+  useEffect(() => {
+    if (
+      target.kind !== 'pull-request' ||
+      !onReviewCode ||
+      !reviewCommitId ||
+      !diff.data ||
+      !codeSelections.length ||
+      reviewCodeDisabled ||
+      reviewCommentCount + codeSelections.length > 50
+    )
+      return;
+    let active = true;
+    void api
+      .validatePullRequestReviewComments({
+        ref: target.ref,
+        commitId: reviewCommitId,
+        comments: [
+          ...(reviewComments ?? []),
+          ...codeSelections.map((range) => ({
+            path: range.path,
+            side: range.side === 'original' ? ('LEFT' as const) : ('RIGHT' as const),
+            startLine: range.startLine,
+            endLine: range.endLine,
+            body: '',
+          })),
+        ],
+      })
+      .then((issues) => {
+        if (active)
+          setPreflight({ key: selectedReviewKey, messages: issues.map((issue) => issue.message) });
+      })
+      .catch(() => {
+        if (active)
+          setPreflight({
+            key: selectedReviewKey,
+            messages: [t('Could not validate selected ranges. Select the code again to retry.')],
+          });
+      });
+    return () => {
+      active = false;
+    };
+  }, [api, selectedReviewKey, reviewCodeDisabled]);
+  const preflightPending = codeSelections.length > 0 && preflight?.key !== selectedReviewKey;
+  const preflightMessages = preflight?.key === selectedReviewKey ? preflight.messages : [];
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new file, revision scope or target invalidates the previous editor selection
-  useEffect(() => setCodeSelection(undefined), [current?.path, scopeKey, sourceKey]);
+  useEffect(() => {
+    setCodeSelection(undefined);
+    setCodeSelections([]);
+  }, [current?.path, scopeKey, sourceKey, diffStamp]);
   const [scopedReveal, setScopedReveal] = useState({ request: reveal, scopeKey, eligible: true });
   if (scopedReveal.request !== reveal)
     setScopedReveal({ request: reveal, scopeKey, eligible: true });
@@ -457,9 +528,44 @@ export function DiffWorkspace({
             <span>{t('Select up to 120 lines on either side of the diff.')}</span>
           </div>
         )}
+        {target.kind === 'pull-request' && onReviewCode && (
+          <div className={styles.askCode}>
+            <button
+              type="button"
+              disabled={
+                reviewCodeDisabled ||
+                preflightPending ||
+                preflightMessages.length > 0 ||
+                reviewCommentCount + codeSelections.length > 50 ||
+                !codeSelections.length ||
+                codeSelections.some((range) => range.path !== current.path)
+              }
+              onClick={() => onReviewCode(codeSelections)}
+            >
+              {t('Add review comment')}
+            </button>
+            {preflightMessages.map((message) => (
+              <span key={message} role="status">
+                {message}
+              </span>
+            ))}
+            <span aria-live="polite">
+              {reviewCommentCount + codeSelections.length > 50
+                ? t('{queued} queued + {selected} selected exceeds the 50-comment limit.', {
+                    queued: reviewCommentCount,
+                    selected: codeSelections.length,
+                  })
+                : t('{selected} selected · {queued}/50 queued', {
+                    selected: codeSelections.length,
+                    queued: reviewCommentCount,
+                  })}
+            </span>
+          </div>
+        )}
         <FileDiff
           key={current.path}
           onCodeSelection={setCodeSelection}
+          onCodeSelections={setCodeSelections}
           target={target}
           file={current}
           settings={settings}

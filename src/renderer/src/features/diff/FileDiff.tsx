@@ -26,6 +26,7 @@ interface FileDiffProps {
   viewerRef?: Ref<DiffViewerHandle>;
   focusRanges?: { original: ReviewRange[]; modified: ReviewRange[] };
   onCodeSelection?(selection: ReviewCodeSelection | undefined): void;
+  onCodeSelections?(selections: ReviewCodeSelection[]): void;
 }
 export function FileDiff({
   target,
@@ -39,6 +40,7 @@ export function FileDiff({
   viewerRef,
   focusRanges,
   onCodeSelection,
+  onCodeSelections,
 }: FileDiffProps) {
   const t = useT();
   const isSubmodule = file.kind === 'submodule';
@@ -109,6 +111,7 @@ export function FileDiff({
         onReveal={onReveal}
         focusRanges={focusRanges}
         onCodeSelection={onCodeSelection}
+        onCodeSelections={onCodeSelections}
       />
     </Suspense>
   );

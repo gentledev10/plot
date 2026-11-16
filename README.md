@@ -90,6 +90,16 @@ Actual execution uses isolated merge-base and PR-head snapshots and requires an 
 
 See the [PR reading and execution guide](docs/GUIDE.md#read-and-check-a-pr-by-purpose) for scope, supported inputs and execution limits.
 
+## Submit your GitHub review
+
+The summary and every queued inline comment have compact **Write / Preview** controls. Preview is local and supports headings, emphasis, lists, quotes, inline/fenced code, strikethrough, tables and task lists. Switching modes never saves, validates or submits a review; submitting sends the original Markdown text, not rendered HTML. This is a writing aid, not a pixel-identical GitHub preview. Raw HTML is shown as inert text, images are replaced by alt-text placeholders without loading them, and only HTTPS links (opened in your browser) and local fragments are allowed. Preview mode is not a saved preference.
+
+Choose **Review** in the PR header to write a human review, separate from AI analysis. Select **Comment**, **Approve** or **Request changes**, then choose **Submit review** explicitly. Comments and change requests require text; approval text is optional. The review is bound to the displayed head commit. If that revision changes, close and reopen Review to inspect the new revision before submitting.
+
+Submission requires a GitHub account with permission to review the repository (fine-grained tokens need **Pull requests: write**). Closed or merged PRs cannot be reviewed, and you cannot approve or request changes on your own PR. Draft summaries, actions and queued inline comments are saved locally for each PR and account across navigation and restarts. Storage failures are shown instead of silently discarding text. Select one or more code ranges and choose **Add review comment**; each range needs its own comment, up to 50 per review. **Continue reviewing** keeps the draft, and a queued source link returns to the exact original or modified range. Changed diff snapshots permanently invalidate queued locations: retain the text, delete the old ranges and select current code again.
+
+A confirmed submission provides a link to its GitHub review. When a submission cannot be verified, normal submission stays disabled, including after restarting Plot. **Check submission status** only checks GitHub; it never submits again. If no review can be verified, open **Check on GitHub**. Only after inspecting GitHub should you choose **I checked GitHub; allow retry** and confirm the duplicate-review warning. This unlocks a later explicit submission; it does not resend automatically. Merging remains on GitHub.
+
 ## AI, your code and cost
 
 Plot is free and open source. **AI usage is handled by your chosen provider under your account's plan or API pricing.** Plot does not include an AI subscription.
@@ -112,7 +122,7 @@ Read [AI setup and data access](docs/GUIDE.md#ai-overviews-and-your-code) and th
 | AI overview    | Pull requests and explicitly selected local changes                                 |
 | PR follow-up   | Scoped code questions and two-pass AI code review for possible bugs                 |
 | PR execution   | Supported functions and Node.js tests in isolated before-and-after snapshots        |
-| Review actions | Read and understand changes; comments, approvals and merging stay on GitHub         |
+| Review actions | Submit summary reviews and queued inline comments; merging stays on GitHub          |
 | Languages      | English and Korean; the overview language can be selected separately                |
 | Appearance     | Light, Dark and Darcula, code fonts, colors and resizable panels                    |
 
